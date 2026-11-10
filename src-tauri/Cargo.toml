@@ -1,9 +1,9 @@
 [package]
 name = "solvera"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+authors = ["CorvusCinereus <kamenrider2024@163.com>", "C2059196529 <2059196529@qq.com>", "Vik0919 <3284468288@qq.com>"]
 edition = "2024"
+license = "GPL-3.0-only"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
