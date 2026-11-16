@@ -1,0 +1,459 @@
+/*
+SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+SPDX-License-Identifier: GPL-3.0-only
+*/
+
+:root {
+  --bg: #f2f3f7;
+  --panel: #ffffff;
+  --panel-soft: #f7f8fa;
+  --border: #e3e5ea;
+  --text: #1d1f24;
+  --text-muted: #8e8e93;
+  --accent: #007aff;
+  --accent-soft: #e6f0ff;
+  --radius: 16px;
+  --shadow: 0 8px 30px rgb(0 0 0 / 8%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    system-ui, sans-serif;
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+img {
+  display: block;
+}
+
+/* ---------- 布局工具 ---------- */
+
+.row {
+  display: flex;
+  flex-direction: row;
+  gap: 14px;
+  min-width: 0;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ---------- 主窗口 ---------- */
+
+.container {
+  --notch-x: 34px;
+  --notch-y: 34px;
+  --notch-r: 46px;
+
+  width: 100%;
+  height: 100%;
+  padding: 18px;
+}
+
+.container > .row {
+  height: 100%;
+  transition: margin-left 0.3s ease;
+}
+
+.container.character-expanded > .row {
+  margin-left: calc(min(280px, 100vw - 32px) + 12px);
+}
+
+.container.character-collapsed .chat.panel {
+  -webkit-mask: radial-gradient(
+    circle var(--notch-r) at var(--notch-x) var(--notch-y),
+    transparent 99%,
+    #000 100%
+  );
+  mask: radial-gradient(
+    circle var(--notch-r) at var(--notch-x) var(--notch-y),
+    transparent 99%,
+    #000 100%
+  );
+}
+
+/* ---------- 角色抽屉 ---------- */
+
+.character-drawer {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 20;
+}
+
+.character.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(280px, calc(100vw - 32px));
+  height: calc(100vh - 32px);
+  padding: 16px;
+  overflow: hidden;
+  transition:
+    width 0.3s ease,
+    height 0.3s ease,
+    padding 0.3s ease,
+    border-radius 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.character > .col {
+  flex: 1;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 0;
+}
+
+.character-toggle {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  border-radius: 18px;
+  transition: border-radius 0.3s ease;
+}
+
+.character-image {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 30% 25%, #dfe9ff, transparent 60%),
+    radial-gradient(circle at 75% 80%, #ffe6ef, transparent 55%),
+    var(--panel-soft);
+  object-fit: cover;
+  transition: border-radius 0.3s ease;
+}
+
+.character-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 220px;
+  margin-top: auto;
+  opacity: 1;
+  overflow: hidden;
+  transition:
+    max-height 0.3s ease,
+    opacity 0.2s ease;
+}
+
+.character-actions > button {
+  padding: 10px 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 12px;
+  transition: filter 0.15s ease;
+}
+
+.character-actions > button:hover {
+  filter: brightness(0.96);
+}
+
+.character-drawer:not(.show) .character.panel {
+  width: 72px;
+  height: 72px;
+  padding: 8px;
+  border-radius: 50%;
+}
+
+.character-drawer:not(.show) .character > .col {
+  gap: 0;
+}
+
+.character-drawer:not(.show) .character-toggle,
+.character-drawer:not(.show) .character-image {
+  border-radius: 50%;
+}
+
+.character-drawer:not(.show) .character-actions {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setting.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 14px;
+  color: var(--text-muted);
+  border-radius: 12px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.setting.button:hover {
+  color: var(--accent);
+  background: var(--panel-soft);
+}
+
+.setting.button .button.icon {
+  width: 18px;
+  height: 18px;
+  color: currentColor;
+}
+
+.setting.button.label {
+  cursor: pointer;
+}
+
+/* ---------- 聊天区 ---------- */
+
+.chat.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 18px;
+}
+
+.chat > .col {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+.chat .input.panel {
+  margin-top: auto;
+}
+
+.chatpage {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--panel-soft);
+  border-radius: 12px;
+}
+
+.chatpage:empty::before {
+  content: "开始和你的伙伴聊聊吧…";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.input.panel {
+  padding: 8px 8px 8px 16px;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.input.panel > .row {
+  align-items: center;
+  gap: 10px;
+}
+
+.input.panel input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.input.panel input::placeholder {
+  color: var(--text-muted);
+}
+
+.input.panel img {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.input.panel img:hover {
+  opacity: 0.85;
+}
+
+/* ---------- 设置弹窗 ---------- */
+
+.floating {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6vmin;
+  background: rgb(20 22 28 / 35%);
+  backdrop-filter: blur(4px);
+}
+
+.float.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 20px 22px;
+  overflow: hidden;
+  animation: modal-in 0.2s ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.float.panel > .col {
+  flex: 1;
+  min-height: 0;
+}
+
+.appbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.appbar label {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.appbar img {
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.appbar img:hover {
+  transform: scale(1.06);
+}
+
+.float.panel > .col > .row {
+  flex: 1;
+  min-height: 0;
+  padding-top: 16px;
+}
+
+.float.panel > .col > .row > .col:first-child {
+  flex: 0 0 168px;
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+}
+
+.float.panel > .col > .row > .col:last-child {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  overflow-y: auto;
+}
+
+.float.panel button {
+  padding: 10px 14px;
+  text-align: left;
+  color: var(--text-muted);
+  border-radius: 10px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.float.panel button:hover {
+  background: var(--panel-soft);
+}
+
+.float.panel button.active {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+/* ---------- 小屏适配 ---------- */
+
+@media (max-width: 720px) {
+  .container {
+    --notch-x: 36px;
+    --notch-y: 36px;
+
+    padding: 10px;
+  }
+
+  .container > .row {
+    flex-direction: column;
+  }
+
+  .container.character-expanded > .row {
+    margin-left: calc(min(280px, 100vw - 20px) + 14px);
+  }
+
+  .character-drawer {
+    top: 10px;
+    left: 10px;
+  }
+
+  .character.panel {
+    width: min(280px, calc(100vw - 20px));
+    height: calc(100vh - 20px);
+  }
+
+  .character-drawer:not(.show) .character.panel {
+    width: 72px;
+    height: 72px;
+  }
+
+  .float.panel > .col > .row {
+    flex-direction: column;
+  }
+
+  .float.panel > .col > .row > .col:first-child {
+    flex: 0 0 auto;
+    padding-right: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+}
