@@ -90,7 +90,16 @@ img {
 }
 
 .container.character-expanded > .row {
-  margin-left: calc(min(280px, 100vw - 32px) + 12px);
+  margin-left: calc(min(var(--character-width, 280px), 100vw - 32px) + 12px);
+}
+
+.container.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.container.resizing > .row {
+  transition: none;
 }
 
 .container.character-collapsed .chat.panel {
@@ -118,7 +127,7 @@ img {
 .character.panel {
   display: flex;
   flex-direction: column;
-  width: min(280px, calc(100vw - 32px));
+  width: min(var(--character-width, 280px), calc(100vw - 32px));
   height: calc(100vh - 32px);
   padding: 16px;
   overflow: hidden;
@@ -182,6 +191,39 @@ img {
 
 .character-actions > button:hover {
   filter: brightness(0.96);
+}
+
+.character-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% + 2px);
+  z-index: 1;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.character-divider::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 2px;
+  content: "";
+  background: transparent;
+  border-radius: 1px;
+  transform: translateX(-50%);
+  transition: background 0.15s ease;
+}
+
+.character-divider:hover::before,
+.character-divider.dragging::before {
+  background: var(--border);
+}
+
+.character-drawer.resizing .character.panel {
+  transition: none;
 }
 
 .character-drawer:not(.show) .character.panel {
@@ -427,7 +469,7 @@ img {
   }
 
   .container.character-expanded > .row {
-    margin-left: calc(min(280px, 100vw - 20px) + 14px);
+    margin-left: calc(min(var(--character-width, 280px), 100vw - 20px) + 14px);
   }
 
   .character-drawer {
@@ -436,7 +478,7 @@ img {
   }
 
   .character.panel {
-    width: min(280px, calc(100vw - 20px));
+    width: min(var(--character-width, 280px), calc(100vw - 20px));
     height: calc(100vh - 20px);
   }
 
