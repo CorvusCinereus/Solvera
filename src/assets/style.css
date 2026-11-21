@@ -298,12 +298,91 @@ img {
 }
 
 .chatpage {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
   padding: 4px;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--panel-soft);
   border-radius: 12px;
+}
+
+.chatpage > .col {
+  flex: 1;
+  min-height: 0;
+}
+
+.message.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.messages > li {
+  display: flex;
+  min-width: 0;
+}
+
+.messages > li > .message {
+  display: inline-block;
+  max-width: min(78%, 34rem);
+  padding: 11px 16px;
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.messages > li > .message.user {
+  margin-left: auto;
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  border-bottom-right-radius: 4px;
+}
+
+.messages > li > .message.assistant {
+  margin-right: auto;
+  color: var(--text);
+  background: var(--panel-soft);
+  border-color: var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.messages > li > .message.system {
+  margin-right: auto;
+  color: var(--text-muted);
+  font-size: 14px;
+  background: transparent;
+  border-color: var(--border);
+  border-style: dashed;
+}
+
+.chatpage > .col > .input.panel {
+  flex: 0 0 auto;
+}
+
+/* 折叠角色头像时，对话列表整体下移，避开左上角的角色圆形 */
+.container.character-collapsed .chatpage > .col > .message.panel {
+  padding-top: 56px;
 }
 
 .chatpage:empty::before {
@@ -313,7 +392,7 @@ img {
   justify-content: center;
   height: 100%;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .input.panel {
@@ -452,6 +531,129 @@ img {
   color: var(--accent);
   font-weight: 600;
   background: var(--accent-soft);
+}
+
+/* ---------- 设置项 ---------- */
+
+.model.setting,
+.addition {
+  padding: 16px;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.model.setting > .row,
+.addition > .row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.setting.span {
+  color: var(--text);
+  font-size: 16px;
+  user-select: none;
+}
+
+.model.setting input[type="number"] {
+  width: min(168px, 55%);
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  text-align: right;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.model.setting input[type="number"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.setting.checkbox {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  outline: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.setting.checkbox:hover {
+  border-color: var(--accent);
+}
+
+.setting.checkbox:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.setting.checkbox:checked::after {
+  display: block;
+  width: 5px;
+  height: 10px;
+  margin: 2px auto 0;
+  content: "";
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.setting.checkbox:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.setting.bottom.row {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+  background: var(--panel);
+}
+
+.float.panel .setting.save,
+.float.panel .setting.cancel {
+  padding: 9px 22px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 10px;
+}
+
+.float.panel .setting.save {
+  color: #fff;
+  background: var(--accent);
+}
+
+.float.panel .setting.save:hover {
+  color: #fff;
+  background: var(--accent);
+  filter: brightness(0.95);
+}
+
+.float.panel .setting.cancel {
+  color: var(--text-muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.float.panel .setting.cancel:hover {
+  color: var(--text);
+  background: var(--panel-soft);
 }
 
 /* ---------- 小屏适配 ---------- */

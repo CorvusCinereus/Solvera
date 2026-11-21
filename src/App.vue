@@ -10,6 +10,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import ChatPage from './ChatPage.vue';
 import SettingPage from './SettingPage.vue';
 import { load } from '@tauri-apps/plugin-store';
+import { appConfig, Config } from './config';
 
 const show_setting_page = ref(false);
 const show_character_panel = ref(false);
@@ -74,6 +75,13 @@ onMounted(async () => {
   // 加载设置
   const store = await load('store.json');
   character_panel_width.value = await store.get('character_panel_width') ?? 280;
+
+  const config = await store.get<Config>('appConfig');
+  if (config) {
+    appConfig.model = config.model;
+    appConfig.character = config.character;
+    appConfig.addition = config.addition;
+  }
 });
 
 onUnmounted(async () => {
@@ -108,7 +116,7 @@ onUnmounted(async () => {
             <button>互动</button>
             <!--TODO: 状态显示-->
             <div class="setting button" @click="() => show_setting_page = true">
-              <img class="button icon" src="/setting.svg">
+              <img class="button icon" src="/setting.svg" @pointerdown="(e) => {e.preventDefault()}">
               <label class="setting button label">设置</label>
             </div>
           </div>
@@ -128,12 +136,6 @@ onUnmounted(async () => {
       <div class="chat panel">
         <div class="col">
           <ChatPage class="chatpage"></ChatPage>
-          <div class="input panel">
-            <div class="row">
-              <input type="text" placeholder="聊点什么...">
-              <img src="/send.svg" @pointerdown="(e) => {e.preventDefault()}">
-            </div>
-          </div>
         </div>
       </div>
     </div>
