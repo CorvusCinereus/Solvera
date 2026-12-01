@@ -1,0 +1,9 @@
+.venv
+.venv-image
+.venv-voice
+.env
+data
+.tmp
+.cache
+__pycache__
+*.zip

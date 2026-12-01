@@ -1,0 +1,4 @@
+# Local public BGE model runtime (same FastEmbed version as supplied project).
+fastembed==0.9.1
+numpy==2.5.5
+onnxruntime==1.32.0

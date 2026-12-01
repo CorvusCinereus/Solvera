@@ -1,0 +1,8 @@
+# Optional FLUX.2-klein-4B worker environment. Install the desired CPU or
+# CUDA PyTorch build first; this file does not choose the device.
+torch>=2.5,<3
+diffusers>=0.37,<1
+transformers>=4.57,<6
+accelerate>=1,<2
+pillow>=10,<14
+safetensors>=0.5,<1

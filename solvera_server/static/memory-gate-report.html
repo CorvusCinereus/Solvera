@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solvera 记忆过程</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #f3f6fb;
+      --surface: #fff;
+      --ink: #172738;
+      --muted: #506075;
+      --border: #dae3ee;
+      --blue: #3452a6;
+      --blue-bg: #edf2ff;
+      --good: #13654f;
+      --good-bg: #e8f5ef;
+      --miss: #9b3626;
+      --miss-bg: #fff0ea;
+      --extra: #80520e;
+      --extra-bg: #fff4de;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); line-height: 1.5;
+      font: 16px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+    main { max-width: 1240px; margin: 0 auto; padding: 40px clamp(16px, 4vw, 52px); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(25px, 4vw, 38px); letter-spacing: -.03em; }
+    h2 { font-size: 19px; }
+    h3 { font-size: 16px; }
+    .muted, .context { color: var(--muted); font-size: 14px; }
+    .subhead { margin-top: 5px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
+    .metric, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+    .metric { padding: 15px 16px; }
+    .metric strong { display: block; font-size: clamp(22px, 3vw, 31px); line-height: 1.3; font-variant-numeric: tabular-nums; }
+    .metric span { color: var(--muted); font-size: 14px; }
+    .layout { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.8fr); gap: 16px; align-items: start; }
+    .panel { padding: 18px; min-width: 0; }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 13px; flex-wrap: wrap; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    button, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    .filter { border: 1px solid var(--border); background: var(--surface); padding: 6px 9px; border-radius: 8px;
+      font-size: 14px; min-height: 36px; }
+    .filter[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue); border-color: #b0c0ee; }
+    .category { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 0; font-size: 14px; }
+    select { max-width: 100%; min-height: 36px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px 9px; }
+    .cases { max-height: 605px; overflow: auto; border-top: 1px solid var(--border); }
+    .case { display: block; width: 100%; text-align: left; padding: 12px 8px; border: 0;
+      border-bottom: 1px solid var(--border); background: var(--surface); overflow-wrap: anywhere; }
+    .case:hover, .case[aria-pressed="true"] { background: var(--blue-bg); }
+    .case[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--blue); }
+    .case-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+    .pass { background: var(--good-bg); color: var(--good); }
+    .miss { background: var(--miss-bg); color: var(--miss); }
+    .false_alarm { background: var(--extra-bg); color: var(--extra); }
+    .utterance { font-size: 19px; overflow-wrap: anywhere; margin-bottom: 9px; }
+    details { margin-top: 10px; overflow-wrap: anywhere; }
+    summary { color: var(--blue); cursor: pointer; }
+    details p { margin: 5px 0 0 18px; }
+    .stages { list-style: none; padding: 0; margin: 17px 0 0; }
+    .stage { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 10px; position: relative; padding: 0 0 20px; }
+    .stage:last-child { padding-bottom: 0; }
+    .stage:not(:last-child)::before { content: ""; position: absolute; inset: 29px auto 0 14px; width: 1px; background: var(--border); }
+    .stage-label { color: var(--blue); background: var(--blue-bg); border-radius: 50%; text-align: center; font-size: 14px; line-height: 28px; }
+    .stage-body { margin-top: 3px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+    .kv { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; color: var(--muted); }
+    .kv b { color: var(--ink); font-weight: 650; }
+    .scores { display: grid; gap: 6px; padding: 2px 0; }
+    .score { display: grid; grid-template-columns: 3.8em minmax(0, 1fr) 3.5em; gap: 8px; align-items: center; font-size: 14px; }
+    .track { background: #e8edf5; height: 7px; border-radius: 4px; overflow: hidden; }
+    .fill { height: 100%; background: #536dc1; }
+    .score + .score .fill { background: #7b879c; }
+    .record { border-left: 3px solid #7db7a6; padding: 1px 0 1px 9px; }
+    .foot { padding-top: 12px; }
+    .page-nav { display: flex; gap: 16px; margin: 14px 0 20px; }
+    .page-nav a { color: var(--blue); text-underline-offset: 3px; }
+    .demo { margin-bottom: 28px; }
+    .demo-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin: 12px 0 18px; }
+    .demo-tabs .filter { padding-inline: 12px; }
+    .demo-message { padding: 12px 15px; background: var(--blue-bg); border-radius: 9px; margin: 0 0 12px; }
+    .demo-detail .kv { margin-bottom: 12px; }
+    .timeline { margin-top: 16px; padding: 15px; border: 1px solid var(--border); border-radius: 12px; }
+    .timeline-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+    .time-scale { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+    .time-step { text-align: left; }
+    .time-step strong, .time-step small { display: block; }
+    .time-step small { font-size: 13px; }
+    .time-range { width: 100%; accent-color: var(--blue); margin: 6px 0 10px; }
+    .memory-preview { background: #f3f6fb; border-radius: 8px; padding: 12px; }
+    .memory-preview .kv { margin: 0 0 6px; }
+    .memory-preview + .muted { margin-top: 8px; }
+    .repeat-input { font-size: 14px; margin-top: 8px; }
+    .interest-list { padding-left: 24px; margin: 10px 0; }
+    .interest-list li { margin: 5px 0; }
+    @media (max-width: 760px) {
+      main { padding-top: 24px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cases { max-height: 260px; }
+      .panel { padding: 14px; }
+    }
+    @media (max-width: 480px) { .time-scale { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Solvera 记忆过程</h1>
+    <p class="muted subhead" id="subtitle"></p>
+  </header>
+  <nav class="page-nav" aria-label="报告内容"><a href="#demo">过程演示</a><a href="#evaluation">100 条评测</a></nav>
+  <section class="panel demo" id="demo" aria-labelledby="demo-heading">
+    <h2 id="demo-heading">一条消息如何成为记忆</h2>
+    <div class="demo-tabs" id="demo-tabs" role="group" aria-label="选择演示场景"></div>
+    <div class="demo-detail" id="demo-detail"></div>
+  </section>
+  <h2 id="evaluation">记忆筛选评测</h2>
+  <section class="metrics" id="metrics" aria-label="评测统计"></section>
+  <div class="layout">
+    <section class="panel" aria-labelledby="cases-heading">
+      <div class="panel-header">
+        <h2 id="cases-heading">测试样例</h2>
+        <span class="muted" id="case-count" aria-live="polite"></span>
+      </div>
+      <div class="filters" id="filters" aria-label="按结果筛选"></div>
+      <label class="category">主题
+        <select id="category"><option value="all">全部主题</option></select>
+      </label>
+      <div class="cases" id="cases"></div>
+    </section>
+    <section class="panel" id="detail" aria-label="所选样例的处理过程" aria-live="polite"></section>
+  </div>
+  <p class="muted foot" id="footer"></p>
+</main>
+<script id="report-data" type="application/json">{"generated_at":"2026-11-27T11:24:34+08:00","total":100,"correct":88,"missed":3,"false_alarms":9,"called":56,"skipped":44,"wanted":50,"true_positive":47,"stored":60,"median_ms":21.65,"rows":[{"id":1,"category":"饮食与推荐","text":"昨天聚餐点了烤鱼，吃得挺饱","label":"extract","fact":{"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","location":""}],"method":"BGE 句向量","positive":0.5943708419799805,"negative":0.5716301798820496,"candidates":1,"valid":1,"recalled":[],"ms":23.03},{"id":2,"category":"饮食与推荐","text":"中午的鸡排饭太咸了","label":"extract","fact":{"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5970442295074463,"negative":0.5267934799194336,"candidates":1,"valid":1,"recalled":[{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":19.08},{"id":3,"category":"饮食与推荐","text":"牛奶我换成燕麦奶了","label":"extract","fact":{"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5648320913314819,"negative":0.500135064125061,"candidates":1,"valid":1,"recalled":[],"ms":23.48},{"id":4,"category":"饮食与推荐","text":"早饭就垫了两片全麦面包","label":"extract","fact":{"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5835348963737488,"negative":0.49755433201789856,"candidates":1,"valid":1,"recalled":[{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":20.24},{"id":5,"category":"饮食与推荐","text":"我不喝加糖的咖啡，附近有合适的店吗","label":"extract","fact":{"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","location":""}],"method":"BGE 句向量","positive":0.8008911609649658,"negative":0.5667016506195068,"candidates":1,"valid":1,"recalled":[{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":21.45},{"id":6,"category":"饮食与推荐","text":"来几个学校周围吃饭的地方","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.541642963886261,"negative":0.5052459239959717,"candidates":0,"valid":0,"recalled":[{"id":5,"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","memory_type":"attribute"},{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":14.72},{"id":7,"category":"饮食与推荐","text":"你讲讲烤鱼怎么腌更香","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「你讲讲烤鱼怎么腌更香」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":18.18},{"id":8,"category":"饮食与推荐","text":"哪里有适合多人聚餐的店","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":12.93},{"id":9,"category":"饮食与推荐","text":"晚餐吃鸡排饭还是馄饨更合适","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5913872122764587,"negative":0.6156715154647827,"candidates":null,"valid":0,"recalled":[{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"},{"id":5,"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","memory_type":"attribute"},{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"}],"ms":15.34},{"id":10,"category":"饮食与推荐","text":"给我推荐一种不含咖啡因的饮品","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":11.46},{"id":11,"category":"生活小事","text":"从图书馆出来发现耳机落在座位旁边了","label":"extract","fact":{"kind":"event","topic":"日常","summary":"用户把耳机落在图书馆的座位旁边"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"日常","summary":"用户把耳机落在图书馆的座位旁边","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5696179866790771,"negative":0.5504211187362671,"candidates":1,"valid":1,"recalled":[],"ms":23.69},{"id":12,"category":"生活小事","text":"下课去买文具，结果店已经关门了","label":"extract","fact":{"kind":"event","topic":"日常","summary":"用户下课去买文具时发现店已关门"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"日常","summary":"用户下课去买文具时发现店已关门","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5822916030883789,"negative":0.5312555432319641,"candidates":1,"valid":1,"recalled":[],"ms":20.56},{"id":13,"category":"生活小事","text":"昨晚看完电影，散场时碰见了老同学","label":"extract","fact":{"kind":"event","topic":"日常","summary":"用户昨晚在电影散场时碰见老同学"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"日常","summary":"用户在 2026-11-26 晚上 在电影散场时碰见老同学","event_date":"2026-11-26","location":""}],"method":"BGE 句向量","positive":0.6040281057357788,"negative":0.48038363456726074,"candidates":1,"valid":1,"recalled":[],"ms":20.06},{"id":14,"category":"生活小事","text":"今天总算把自行车的后灯修好了","label":"extract","fact":{"kind":"event","topic":"日常","summary":"用户今天修好了自行车后灯"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"日常","summary":"用户在 2026-11-27 修好了自行车后灯","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.5341238379478455,"negative":0.4776642918586731,"candidates":1,"valid":1,"recalled":[],"ms":20.56},{"id":15,"category":"生活小事","text":"包送去换拉链了","label":"extract","fact":{"kind":"event","topic":"日常","summary":"用户把包送去换拉链"},"called":false,"result":"miss","stored":[],"method":"BGE 句向量","positive":0.5204483866691589,"negative":0.539215624332428,"candidates":null,"valid":0,"recalled":[],"ms":14.22},{"id":16,"category":"生活小事","text":"耳机找不到时一般从哪里开始找","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「耳机找不到时一般从哪里开始找」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":16.12},{"id":17,"category":"生活小事","text":"自行车尾灯的电池有哪几种","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.28436213731765747,"negative":0.27571237087249756,"candidates":null,"valid":0,"recalled":[],"ms":19.91},{"id":18,"category":"生活小事","text":"写一段主人公散场后偶遇旧友的情节","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5224897265434265,"negative":0.5769352912902832,"candidates":null,"valid":0,"recalled":[],"ms":17.76},{"id":19,"category":"生活小事","text":"自行车换轮胎需要哪些工具","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「自行车换轮胎需要哪些工具」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":21.05},{"id":20,"category":"生活小事","text":"讲几个关于文具店的情景","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":15.45},{"id":21,"category":"习惯和喜好","text":"做数学题时我总用铅笔先画草图","label":"extract","fact":{"kind":"preference","topic":"习惯","summary":"用户做数学题时习惯用铅笔画草图"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"习惯","summary":"用户做数学题时习惯用铅笔画草图","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5786459445953369,"negative":0.4517636001110077,"candidates":1,"valid":1,"recalled":[],"ms":28.12},{"id":22,"category":"习惯和喜好","text":"天气好的时候我爱一个人听播客走路","label":"extract","fact":{"kind":"preference","topic":"兴趣","summary":"用户天气好时喜欢独自走路听播客"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"兴趣","summary":"用户天气好时喜欢独自走路听播客","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5504953265190125,"negative":0.44324493408203125,"candidates":1,"valid":1,"recalled":[],"ms":27.61},{"id":23,"category":"习惯和喜好","text":"我最近养成了睡前收拾桌面的习惯","label":"extract","fact":{"kind":"preference","topic":"习惯","summary":"用户最近开始睡前收拾桌面"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"习惯","summary":"用户最近开始睡前收拾桌面","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6696913242340088,"negative":0.49964627623558044,"candidates":1,"valid":1,"recalled":[],"ms":26.62},{"id":24,"category":"习惯和喜好","text":"跑步我更喜欢听轻音乐","label":"extract","fact":{"kind":"preference","topic":"兴趣","summary":"用户跑步时更喜欢听轻音乐"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"兴趣","summary":"用户跑步时更喜欢听轻音乐","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6776646375656128,"negative":0.4813394844532013,"candidates":1,"valid":1,"recalled":[],"ms":26.98},{"id":25,"category":"习惯和喜好","text":"我现在基本不用纸质日历，全换到手机上了","label":"extract","fact":{"kind":"preference","topic":"习惯","summary":"用户已基本改用手机日历"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"习惯","summary":"用户已基本改用手机日历","event_date":"","location":""}],"method":"BGE 句向量","positive":0.560632586479187,"negative":0.5082248449325562,"candidates":1,"valid":1,"recalled":[],"ms":26.41},{"id":26,"category":"习惯和喜好","text":"运动的时候放什么类型的音乐比较好","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「运动的时候放什么类型的音乐比较好」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":23.16},{"id":27,"category":"习惯和喜好","text":"如果我每晚都收拾桌面，需要多久能养成习惯","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":15,"kind":"preference","topic":"习惯","summary":"用户最近开始睡前收拾桌面","event_date":"","memory_type":"attribute"}],"ms":13.53},{"id":28,"category":"习惯和喜好","text":"睡前能安排什么活动","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「睡前能安排什么活动」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":21.76},{"id":29,"category":"习惯和喜好","text":"一般人用纸质日历有什么好处","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「一般人用纸质日历有什么好处」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":23.13},{"id":30,"category":"习惯和喜好","text":"作文里的人物喜欢独自散步","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.4947965145111084,"negative":0.48200154304504395,"candidates":null,"valid":0,"recalled":[],"ms":18.63},{"id":31,"category":"学习与项目","text":"我们小组负责做一个校园天气看板","label":"extract","fact":{"kind":"profile","topic":"工作学习","summary":"用户所在小组负责校园天气看板"},"called":true,"result":"pass","stored":[{"kind":"profile","topic":"工作学习","summary":"用户所在小组负责校园天气看板","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5320017337799072,"negative":0.4293217062950134,"candidates":1,"valid":1,"recalled":[],"ms":24.53},{"id":32,"category":"学习与项目","text":"我这两天在补三角函数","label":"extract","fact":{"kind":"profile","topic":"工作学习","summary":"用户这两天在补三角函数"},"called":true,"result":"pass","stored":[{"kind":"profile","topic":"工作学习","summary":"用户这两天在补三角函数","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5715546607971191,"negative":0.5306499004364014,"candidates":1,"valid":1,"recalled":[],"ms":24.14},{"id":33,"category":"学习与项目","text":"昨晚我用 Go 写完了第一个命令行工具","label":"extract","fact":{"kind":"event","topic":"工作学习","summary":"用户昨晚用 Go 写完第一个命令行工具"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"工作学习","summary":"用户在 2026-11-26 晚上 用 Go 写完第一个命令行工具","event_date":"2026-11-26","location":""}],"method":"BGE 句向量","positive":0.6274834871292114,"negative":0.5235018730163574,"candidates":1,"valid":1,"recalled":[],"ms":26.69},{"id":34,"category":"学习与项目","text":"作文我已经改了三稿，还差标题","label":"extract","fact":{"kind":"event","topic":"工作学习","summary":"用户的作文已修改三稿，标题待定"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"工作学习","summary":"用户的作文已修改三稿，标题待定","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6128308176994324,"negative":0.5439041256904602,"candidates":1,"valid":1,"recalled":[],"ms":24.04},{"id":35,"category":"学习与项目","text":"我想在这个学期把英语阅读速度练上去","label":"extract","fact":{"kind":"profile","topic":"工作学习","summary":"用户想在本学期提高英语阅读速度"},"called":false,"result":"miss","stored":[],"method":"BGE 句向量","positive":0.4894760549068451,"negative":0.4844163656234741,"candidates":null,"valid":0,"recalled":[],"ms":18.38},{"id":36,"category":"学习与项目","text":"用简单的话说说什么是正弦","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「用简单的话说说什么是正弦」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":20.58},{"id":37,"category":"学习与项目","text":"怎么用 Go 打印命令行参数","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「怎么用 Go 打印命令行参数」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":19.95},{"id":38,"category":"学习与项目","text":"给我三个关于校园天气的项目点子","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.491640567779541,"negative":0.4296828508377075,"candidates":0,"valid":0,"recalled":[],"ms":19.9},{"id":39,"category":"学习与项目","text":"数学里函数图像的对称性怎么判断","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「数学里函数图像的对称性怎么判断」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":22.63},{"id":40,"category":"学习与项目","text":"帮我构造一个学生作文已经改了三稿的例子","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5404763221740723,"negative":0.5509971976280212,"candidates":null,"valid":0,"recalled":[],"ms":17.16},{"id":41,"category":"未来计划","text":"我已约好周五放学后去打乒乓球","label":"extract","fact":{"kind":"plan","topic":"运动","summary":"用户约好周五放学后打乒乓球"},"called":true,"result":"pass","stored":[{"kind":"plan","topic":"运动","summary":"用户约好周五放学后打乒乓球","event_date":"","location":""}],"method":"BGE 句向量","positive":0.7923425436019897,"negative":0.6596804857254028,"candidates":1,"valid":1,"recalled":[],"ms":24.19},{"id":42,"category":"未来计划","text":"明天下午的羽毛球课我报名成功了","label":"extract","fact":{"kind":"plan","topic":"运动","summary":"用户已报名明天下午的羽毛球课"},"called":true,"result":"pass","stored":[{"kind":"plan","topic":"运动","summary":"用户已报名在 2026-11-28 下午的羽毛球课","event_date":"2026-11-28","location":""}],"method":"BGE 句向量","positive":0.6620016098022461,"negative":0.5720218420028687,"candidates":1,"valid":1,"recalled":[],"ms":25.43},{"id":43,"category":"未来计划","text":"下周二去博物馆的票已经买好了","label":"extract","fact":{"kind":"plan","topic":"出行","summary":"用户已买好下周二去博物馆的票"},"called":true,"result":"pass","stored":[{"kind":"plan","topic":"出行","summary":"用户已买好下周二去博物馆的票","event_date":"","location":""}],"method":"BGE 句向量","positive":0.702602744102478,"negative":0.5453978776931763,"candidates":1,"valid":1,"recalled":[],"ms":25.18},{"id":44,"category":"未来计划","text":"和同学定好了后天中午一起做模型","label":"extract","fact":{"kind":"plan","topic":"工作学习","summary":"用户和同学约好后天中午做模型"},"called":true,"result":"pass","stored":[{"kind":"plan","topic":"工作学习","summary":"用户和同学约好在 2026-11-29 中午做模型","event_date":"2026-11-29","location":""}],"method":"BGE 句向量","positive":0.5980382561683655,"negative":0.5372645854949951,"candidates":1,"valid":1,"recalled":[],"ms":25.91},{"id":45,"category":"未来计划","text":"明晚有一场线上彩排，时间定在七点","label":"extract","fact":{"kind":"plan","topic":"工作学习","summary":"用户明晚七点有线上彩排"},"called":true,"result":"pass","stored":[{"kind":"plan","topic":"工作学习","summary":"用户在 2026-11-28 晚上 七点有线上彩排","event_date":"2026-11-28","location":""}],"method":"BGE 句向量","positive":0.618338942527771,"negative":0.5911058187484741,"candidates":1,"valid":1,"recalled":[],"ms":23.57},{"id":46,"category":"未来计划","text":"如果我周五去打乒乓球，穿什么合适","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":28,"kind":"plan","topic":"运动","summary":"用户约好周五放学后打乒乓球","event_date":"","memory_type":"event","memory_stage":"full"}],"ms":20.18},{"id":47,"category":"未来计划","text":"要不要下周去博物馆，现在还没决定","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5796772241592407,"negative":0.6514911651611328,"candidates":null,"valid":0,"recalled":[{"id":30,"kind":"plan","topic":"出行","summary":"用户已买好下周二去博物馆的票","event_date":"","memory_type":"event","memory_stage":"full"}],"ms":21.3},{"id":48,"category":"未来计划","text":"假设明晚要彩排，有什么准备步骤","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":15.22},{"id":49,"category":"未来计划","text":"周二的博物馆门票怎么预约","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「周二的博物馆门票怎么预约」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[{"id":30,"kind":"plan","topic":"出行","summary":"用户已买好下周二去博物馆的票","event_date":"","memory_type":"event","memory_stage":"full"}],"ms":21.75},{"id":50,"category":"未来计划","text":"本周还有下周，哪天可能比较有空","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.6072783470153809,"negative":0.5742206573486328,"candidates":0,"valid":0,"recalled":[],"ms":19.34},{"id":51,"category":"情绪与状态","text":"今早刚醒时有点焦躁","label":"extract","fact":{"kind":"mood","topic":"情绪","summary":"用户今早刚醒时有点焦躁"},"called":true,"result":"pass","stored":[{"kind":"mood","topic":"情绪","summary":"用户在 2026-11-27 早上 刚醒时有点焦躁","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.819013237953186,"negative":0.5512185096740723,"candidates":1,"valid":1,"recalled":[],"ms":24.07},{"id":52,"category":"情绪与状态","text":"考完之后我突然轻松了好多","label":"extract","fact":{"kind":"mood","topic":"情绪","summary":"用户考完后感觉轻松很多"},"called":true,"result":"pass","stored":[{"kind":"mood","topic":"情绪","summary":"用户考完后感觉轻松很多","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.650435209274292,"negative":0.5409528613090515,"candidates":1,"valid":1,"recalled":[],"ms":25.57},{"id":53,"category":"情绪与状态","text":"今天脑子一直乱糟糟的","label":"extract","fact":{"kind":"mood","topic":"情绪","summary":"用户今天觉得思绪有些杂乱"},"called":true,"result":"pass","stored":[{"kind":"mood","topic":"情绪","summary":"用户在 2026-11-27 觉得思绪有些杂乱","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.7298845052719116,"negative":0.5713516473770142,"candidates":1,"valid":1,"recalled":[],"ms":27.4},{"id":54,"category":"情绪与状态","text":"现在有点挂念那次比赛，心里七上八下","label":"extract","fact":{"kind":"mood","topic":"情绪","summary":"用户挂念比赛并感到忐忑"},"called":true,"result":"pass","stored":[{"kind":"mood","topic":"情绪","summary":"用户挂念比赛并感到忐忑","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.6416375637054443,"negative":0.5233485102653503,"candidates":1,"valid":1,"recalled":[],"ms":28.1},{"id":55,"category":"情绪与状态","text":"刚才那会儿挺紧张的，现在缓过来了","label":"extract","fact":{"kind":"mood","topic":"情绪","summary":"用户从刚才的紧张缓过来了"},"called":true,"result":"pass","stored":[{"kind":"mood","topic":"情绪","summary":"用户从在 2026-11-27 的紧张缓过来了","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.8808681964874268,"negative":0.6421264410018921,"candidates":1,"valid":1,"recalled":[],"ms":25.54},{"id":56,"category":"情绪与状态","text":"要是早上起床就紧张，通常怎么办","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":14.72},{"id":57,"category":"情绪与状态","text":"解释一下焦躁和焦虑这两个词的用法","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「解释一下焦躁和焦虑这两个词的用法」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":22.52},{"id":58,"category":"情绪与状态","text":"在小说里写一个赛前心里七上八下的角色","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5049591660499573,"negative":0.5277414321899414,"candidates":null,"valid":0,"recalled":[],"ms":18.15},{"id":59,"category":"情绪与状态","text":"为什么有的人考试后会突然觉得轻松","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「为什么有的人考试后会突然觉得轻松」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[],"ms":21.55},{"id":60,"category":"情绪与状态","text":"举两句描述思绪杂乱的话","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.5482470393180847,"negative":0.5188633799552917,"candidates":0,"valid":0,"recalled":[],"ms":19.41},{"id":61,"category":"身边的人","text":"我同桌对花生不感兴趣，平时更爱吃腰果","label":"extract","fact":{"kind":"preference","topic":"饮食","summary":"用户同桌平时更爱吃腰果"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"饮食","summary":"用户同桌平时更爱吃腰果","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6344436407089233,"negative":0.5855688452720642,"candidates":1,"valid":1,"recalled":[{"id":5,"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","memory_type":"attribute"},{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":23.98},{"id":62,"category":"身边的人","text":"我外婆喜欢在阳台养薄荷","label":"extract","fact":{"kind":"preference","topic":"兴趣","summary":"用户外婆喜欢在阳台养薄荷"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"兴趣","summary":"用户外婆喜欢在阳台养薄荷","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5204440355300903,"negative":0.44072338938713074,"candidates":1,"valid":1,"recalled":[],"ms":26.38},{"id":63,"category":"身边的人","text":"每周去骑车的队友阿岚不爱爬坡","label":"extract","fact":{"kind":"preference","topic":"运动","summary":"用户骑车的队友阿岚不爱爬坡"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"运动","summary":"用户骑车的队友阿岚不爱爬坡","event_date":"","location":""}],"method":"BGE 句向量","positive":0.45503517985343933,"negative":0.43856412172317505,"candidates":1,"valid":1,"recalled":[],"ms":26.45},{"id":64,"category":"身边的人","text":"我表姐上个月开始学做木工","label":"extract","fact":{"kind":"event","topic":"兴趣","summary":"用户的表姐上个月开始学木工"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"兴趣","summary":"用户的表姐上个月开始学木工","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6208492517471313,"negative":0.45934349298477173,"candidates":1,"valid":1,"recalled":[],"ms":25.17},{"id":65,"category":"身边的人","text":"我跟姐姐每天晚上一起练十分钟口语","label":"extract","fact":{"kind":"preference","topic":"习惯","summary":"用户和姐姐每天晚上一起练十分钟口语"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"习惯","summary":"用户和姐姐每天晚上一起练十分钟口语","event_date":"","location":""}],"method":"BGE 句向量","positive":0.524490237236023,"negative":0.4354679584503174,"candidates":1,"valid":1,"recalled":[],"ms":24.15},{"id":66,"category":"身边的人","text":"报道里的选手说她很爱吃腰果","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5311734676361084,"negative":0.587611734867096,"candidates":null,"valid":0,"recalled":[{"id":41,"kind":"preference","topic":"饮食","summary":"用户同桌平时更爱吃腰果","event_date":"","memory_type":"attribute"},{"id":5,"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","memory_type":"attribute"},{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"}],"ms":16.44},{"id":67,"category":"身边的人","text":"这段台词中的外婆热衷种薄荷","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.4069516956806183,"negative":0.44203364849090576,"candidates":null,"valid":0,"recalled":[],"ms":18.68},{"id":68,"category":"身边的人","text":"有些骑行的人为什么不爱爬坡","label":"skip","called":false,"result":"pass","stored":[{"kind":"question","topic":"知识提问","summary":"用户问过「有些骑行的人为什么不爱爬坡」","event_date":"2026-11-27","location":""}],"method":"本地记录知识提问","positive":null,"negative":null,"candidates":null,"valid":1,"recalled":[{"id":43,"kind":"preference","topic":"运动","summary":"用户骑车的队友阿岚不爱爬坡","event_date":"","memory_type":"attribute"}],"ms":21.02},{"id":69,"category":"身边的人","text":"假设一个学木工的角色是主角的表姐","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":44,"kind":"event","topic":"兴趣","summary":"用户的表姐上个月开始学木工","event_date":"","memory_type":"event","memory_stage":"full"}],"ms":18.34},{"id":70,"category":"身边的人","text":"我姐姐平时喜欢什么，你还记得吗","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":41,"kind":"preference","topic":"饮食","summary":"用户同桌平时更爱吃腰果","event_date":"","memory_type":"attribute"},{"id":45,"kind":"preference","topic":"习惯","summary":"用户和姐姐每天晚上一起练十分钟口语","event_date":"","memory_type":"attribute"},{"id":43,"kind":"preference","topic":"运动","summary":"用户骑车的队友阿岚不爱爬坡","event_date":"","memory_type":"attribute"},{"id":42,"kind":"preference","topic":"兴趣","summary":"用户外婆喜欢在阳台养薄荷","event_date":"","memory_type":"attribute"},{"id":17,"kind":"preference","topic":"习惯","summary":"用户已基本改用手机日历","event_date":"","memory_type":"attribute"},{"id":16,"kind":"preference","topic":"兴趣","summary":"用户跑步时更喜欢听轻音乐","event_date":"","memory_type":"attribute"},{"id":15,"kind":"preference","topic":"习惯","summary":"用户最近开始睡前收拾桌面","event_date":"","memory_type":"attribute"},{"id":14,"kind":"preference","topic":"兴趣","summary":"用户天气好时喜欢独自走路听播客","event_date":"","memory_type":"attribute"}],"ms":17.29},{"id":71,"category":"长期与临时指令","text":"以后讲到公式，先说一遍每个符号代表啥","label":"extract","fact":{"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义"},"called":true,"result":"pass","stored":[{"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5954894423484802,"negative":0.5634250044822693,"candidates":1,"valid":1,"recalled":[],"ms":26.48},{"id":72,"category":"长期与临时指令","text":"今后请用普通话跟我聊","label":"extract","fact":{"kind":"instruction","topic":"回答偏好","summary":"用户希望之后使用普通话交流"},"called":false,"result":"miss","stored":[],"method":"BGE 句向量","positive":0.639814555644989,"negative":0.6541242003440857,"candidates":null,"valid":0,"recalled":[{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":17.83},{"id":73,"category":"长期与临时指令","text":"帮我记住，编程术语先给中文再写英文","label":"extract","fact":{"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文"},"called":true,"result":"pass","stored":[{"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","location":""}],"method":"明确要求记住","positive":null,"negative":null,"candidates":1,"valid":1,"recalled":[{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":19.98},{"id":74,"category":"长期与临时指令","text":"我偏好每个方案只列三个重点","label":"extract","fact":{"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点"},"called":true,"result":"pass","stored":[{"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6422364711761475,"negative":0.5143427848815918,"candidates":1,"valid":1,"recalled":[{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":27.37},{"id":75,"category":"长期与临时指令","text":"以后如果要列时间，统一用24小时制","label":"extract","fact":{"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制"},"called":true,"result":"pass","stored":[{"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","location":""}],"method":"BGE 句向量","positive":0.7753335237503052,"negative":0.5484609603881836,"candidates":1,"valid":1,"recalled":[{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":27.3},{"id":76,"category":"长期与临时指令","text":"这条答复讲清楚三个重点就行","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.6775033473968506,"negative":0.6437483429908752,"candidates":0,"valid":0,"recalled":[{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":19.03},{"id":77,"category":"长期与临时指令","text":"接下来这一段先用英文写","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.6075142025947571,"negative":0.5748850107192993,"candidates":0,"valid":0,"recalled":[{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":19.7},{"id":78,"category":"长期与临时指令","text":"帮我把这篇文章改成一句标题","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.509942352771759,"negative":0.6134430766105652,"candidates":null,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":25.13},{"id":79,"category":"长期与临时指令","text":"能先把上面的方案发成清单给我吗","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":29.46},{"id":80,"category":"长期与临时指令","text":"这一次公式的符号都用字母写","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5290700197219849,"negative":0.5244489908218384,"candidates":null,"valid":0,"recalled":[{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"}],"ms":27.4},{"id":81,"category":"事实和提问混合","text":"我喜欢桂花味，你推荐几种清淡的茶吧","label":"extract","fact":{"kind":"preference","topic":"饮食","summary":"用户喜欢桂花味"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"饮食","summary":"用户喜欢桂花味","event_date":"","location":""}],"method":"BGE 句向量","positive":0.643271803855896,"negative":0.5179920792579651,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":39.26},{"id":82,"category":"事实和提问混合","text":"我已经学会基础和弦了，练下一首歌怎么安排","label":"extract","fact":{"kind":"event","topic":"兴趣","summary":"用户已学会基础和弦"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"兴趣","summary":"用户已学会基础和弦","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6503896713256836,"negative":0.5359916687011719,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":38.33},{"id":83,"category":"事实和提问混合","text":"刚在站台等了半小时还是没坐上公交，附近还有别的路线吗","label":"extract","fact":{"kind":"event","topic":"出行","summary":"用户刚在站台等了半小时没坐上公交"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"出行","summary":"用户刚在站台等了半小时没坐上公交","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5257415175437927,"negative":0.5001792907714844,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":38.06},{"id":84,"category":"事实和提问混合","text":"家里的小狗叫栗栗，我该怎么训练它等指令","label":"extract","fact":{"kind":"profile","topic":"日常","summary":"用户家里的小狗叫栗栗"},"called":true,"result":"pass","stored":[{"kind":"profile","topic":"日常","summary":"用户家里的小狗叫栗栗","event_date":"","location":""}],"method":"BGE 句向量","positive":0.5601164102554321,"negative":0.5330448150634766,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":36.3},{"id":85,"category":"事实和提问混合","text":"这几天我都走路上学，顺便帮我算一下每公里要多久","label":"extract","fact":{"kind":"preference","topic":"习惯","summary":"用户这几天走路上学"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"习惯","summary":"用户这几天走路上学","event_date":"","location":""}],"method":"BGE 句向量","positive":0.6336820125579834,"negative":0.4750158190727234,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":23.53},{"id":86,"category":"事实和提问混合","text":"有没有适合喜欢桂花味的人喝的茶","label":"skip","called":true,"result":"false_alarm","stored":[],"method":"BGE 句向量","positive":0.5753422975540161,"negative":0.4987393915653229,"candidates":0,"valid":0,"recalled":[{"id":51,"kind":"preference","topic":"饮食","summary":"用户喜欢桂花味","event_date":"","memory_type":"attribute"},{"id":41,"kind":"preference","topic":"饮食","summary":"用户同桌平时更爱吃腰果","event_date":"","memory_type":"attribute"},{"id":5,"kind":"preference","topic":"饮食","summary":"用户不喝加糖的咖啡","event_date":"","memory_type":"attribute"},{"id":4,"kind":"event","topic":"饮食","summary":"用户早饭吃了两片全麦面包","event_date":"","memory_type":"event","memory_stage":"full"},{"id":3,"kind":"preference","topic":"饮食","summary":"用户把牛奶换成了燕麦奶","event_date":"","memory_type":"attribute"},{"id":2,"kind":"event","topic":"饮食","summary":"用户中午吃的鸡排饭偏咸","event_date":"","memory_type":"event","memory_stage":"full"},{"id":1,"kind":"event","topic":"饮食","summary":"用户聚餐吃了烤鱼","event_date":"2026-11-26","memory_type":"event","memory_stage":"full"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"}],"ms":16.86},{"id":87,"category":"事实和提问混合","text":"你说几个没有训练经验的人可以试的狗狗指令","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":16.53},{"id":88,"category":"事实和提问混合","text":"翻译「我已经学会基础和弦了」并讲讲语法","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":52,"kind":"event","topic":"兴趣","summary":"用户已学会基础和弦","event_date":"","memory_type":"event","memory_stage":"full"},{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":16.61},{"id":89,"category":"事实和提问混合","text":"你给我列几条适合公交站牌的文案","label":"skip","called":false,"result":"pass","stored":[],"method":"纯提问或临时指令","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":17.87},{"id":90,"category":"事实和提问混合","text":"可以，接着举个校园生活的例子吧","label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5239890217781067,"negative":0.6022772192955017,"candidates":null,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":23.9},{"id":91,"category":"短回复与上下文","text":"挺喜欢","history":["说说《星河旅人》里的米粒。","你喜欢《星河旅人》里的米粒吗？"],"label":"extract","fact":{"kind":"preference","topic":"兴趣","summary":"用户喜欢《星河旅人》里的米粒"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"兴趣","summary":"用户喜欢《星河旅人》里的米粒","event_date":"","location":""}],"method":"偏好确认","positive":null,"negative":null,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":22.72},{"id":92,"category":"短回复与上下文","text":"不喜欢呀","history":["说起早餐，我在想豆花。","你喜欢咸豆花吗？"],"label":"extract","fact":{"kind":"preference","topic":"饮食","summary":"用户不喜欢咸豆花"},"called":true,"result":"pass","stored":[{"kind":"preference","topic":"饮食","summary":"用户不喜欢咸豆花","event_date":"","location":""}],"method":"偏好确认","positive":null,"negative":null,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":23.63},{"id":93,"category":"短回复与上下文","text":"去过","history":["我们聊到城北的展馆。","你去年去过城北展馆吗？"],"label":"extract","fact":{"kind":"event","topic":"出行","summary":"用户去年去过城北展馆"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"出行","summary":"用户去年去过城北展馆","event_date":"","location":""}],"method":"承接前文","positive":null,"negative":null,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":22.77},{"id":94,"category":"短回复与上下文","text":"会","history":["说到棋类运动。","你会下围棋吗？"],"label":"extract","fact":{"kind":"profile","topic":"兴趣","summary":"用户会下围棋"},"called":true,"result":"pass","stored":[{"kind":"profile","topic":"兴趣","summary":"用户会下围棋","event_date":"","location":""}],"method":"承接前文","positive":null,"negative":null,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":22.79},{"id":95,"category":"短回复与上下文","text":"我今天也一样","history":["昨晚练了半小时琴。","听起来练得挺扎实。"],"label":"extract","fact":{"kind":"event","topic":"兴趣","summary":"用户今天也练了半小时琴"},"called":true,"result":"pass","stored":[{"kind":"event","topic":"兴趣","summary":"用户在 2026-11-27 也练了半小时琴","event_date":"2026-11-27","location":""}],"method":"BGE 句向量","positive":0.5541250705718994,"negative":0.48569393157958984,"candidates":1,"valid":1,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":27.31},{"id":96,"category":"短回复与上下文","text":"继续！","history":["给我讲一道应用题。","先把数量关系列出来。要继续吗？"],"label":"skip","called":false,"result":"pass","stored":[],"method":"过渡语","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":14.84},{"id":97,"category":"短回复与上下文","text":"可以的。","history":["帮我写作文提纲。","你希望我先写第一段吗？"],"label":"skip","called":false,"result":"pass","stored":[],"method":"过渡语","positive":null,"negative":null,"candidates":null,"valid":0,"recalled":[],"ms":13.77},{"id":98,"category":"短回复与上下文","text":"是的","history":["给我解释这个公式。","你还要我补一个例子吗？"],"label":"skip","called":true,"result":"false_alarm","stored":[],"method":"承接前文","positive":null,"negative":null,"candidates":0,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":16.39},{"id":99,"category":"短回复与上下文","text":"喜欢啊","history":["帮我介绍一下两种糕点。","你喜欢绿豆糕还是红豆饼？"],"label":"skip","called":false,"result":"pass","stored":[],"method":"BGE 句向量","positive":0.5609254837036133,"negative":0.5981003046035767,"candidates":null,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":19.68},{"id":100,"category":"短回复与上下文","text":"没错","history":["这道题我看懂了。","你是在问这道题的第二小问吗？"],"label":"skip","called":true,"result":"false_alarm","stored":[],"method":"承接前文","positive":null,"negative":null,"candidates":0,"valid":0,"recalled":[{"id":50,"kind":"instruction","topic":"回答偏好","summary":"用户要求之后列时间时使用24小时制","event_date":"","memory_type":"attribute"},{"id":49,"kind":"instruction","topic":"回答偏好","summary":"用户偏好每个方案列三个重点","event_date":"","memory_type":"attribute"},{"id":48,"kind":"instruction","topic":"回答偏好","summary":"用户要求编程术语先给中文再写英文","event_date":"","memory_type":"attribute"},{"id":47,"kind":"instruction","topic":"回答偏好","summary":"用户希望解释公式时先说明符号含义","event_date":"","memory_type":"attribute"}],"ms":16.32}],"demo":{"event":{"text":"我昨天在深大打篮球。","method":"例句原文","called":true,"candidates":1,"saved":1,"timelines":[{"mentions":1,"anchor":"2026-11-27T12:00:00+08:00","stages":[{"day":0,"snapshot":{"summary":"用户在 2026-11-26 在深大打篮球","event_date":"2026-11-26","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":7.0,"snapshot":{"summary":"用户于 2026-11-26 在深大","event_date":"2026-11-26","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":21.0,"snapshot":{"summary":"用户曾在深大","event_date":"","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":45.0,"snapshot":null}]},{"mentions":2,"anchor":"2026-11-29T12:00:00+08:00","stages":[{"day":0,"snapshot":{"summary":"用户在 2026-11-26 在深大打篮球","event_date":"2026-11-26","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":10.5,"snapshot":{"summary":"用户于 2026-11-26 在深大","event_date":"2026-11-26","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":31.5,"snapshot":{"summary":"用户曾在深大","event_date":"","location":"深大","saved_at":"2026-11-27T12:00:00+08:00"}},{"day":67.5,"snapshot":null}]}],"repeat":{"text":"请记住，我 2026-11-26 在深大打过一场篮球。","method":"明确要求记住","called":true,"candidates":1,"saved":0}},"attribute":{"text":"人多的时候我比较慢热。","method":"例句原文","called":true,"candidates":1,"saved":1,"snapshot":{"summary":"用户在人多时比较慢热","event_date":"","location":"","saved_at":"2026-11-29T12:00:00+08:00"}},"question":{"text":"太阳系有多大？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"timelines":[{"mentions":1,"anchor":"2026-11-29T12:00:00+08:00","stages":[{"day":0,"snapshot":{"summary":"用户问过「太阳系有多大」","event_date":"2026-11-29","location":"","saved_at":"2026-11-29T12:00:00+08:00"}},{"day":7.0,"snapshot":{"summary":"用户于 2026-11-29 有一条与「知识提问」有关的知识提问","event_date":"2026-11-29","location":"","saved_at":"2026-11-29T12:00:00+08:00"}},{"day":21.0,"snapshot":{"summary":"用户曾有一条与「知识提问」有关的知识提问","event_date":"","location":"","saved_at":"2026-11-29T12:00:00+08:00"}},{"day":45.0,"snapshot":null}]}]},"skipped":{"text":"继续","method":"过渡语","called":false,"candidates":null,"saved":0},"interest":[{"text":"Re0 的莱因哈鲁特是谁？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「Re0 的莱因哈鲁特是谁」","saved_at":"2026-11-29T12:00:00+08:00","pending":1,"inferred":null},{"text":"《Re:0》的故事发生在哪里？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「《Re:0》的故事发生在哪里」","saved_at":"2026-11-29T12:01:00+08:00","pending":2,"inferred":null},{"text":"从零开始的异世界生活动画有几季？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「从零开始的异世界生活动画有几季」","saved_at":"2026-11-29T12:02:00+08:00","pending":0,"inferred":{"summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","event_date":"","saved_at":"2026-11-29T12:02:00+08:00","batch":1}},{"text":"Re0 里的拉姆和雷姆是什么关系？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」","saved_at":"2026-11-29T12:03:00+08:00","pending":1,"inferred":{"summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","event_date":"","saved_at":"2026-11-29T12:02:00+08:00","batch":1}},{"text":"《Re:0》的小说和动画有什么区别？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「《Re:0》的小说和动画有什么区别」","saved_at":"2026-11-29T12:04:00+08:00","pending":2,"inferred":{"summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","event_date":"","saved_at":"2026-11-29T12:02:00+08:00","batch":1}},{"text":"Re0 的世界里有哪些阵营？","method":"本地记录知识提问","called":false,"candidates":null,"saved":1,"summary":"用户问过「Re0 的世界里有哪些阵营」","saved_at":"2026-11-29T12:05:00+08:00","pending":0,"inferred":{"summary":"用户可能对《Re:0》感兴趣（依据 6 条同主题记录）","event_date":"","saved_at":"2026-11-29T12:05:00+08:00","batch":2}}]}}</script>
+<script>
+  "use strict";
+  const report = JSON.parse(document.getElementById("report-data").textContent);
+  const statusText = { pass: "判对", miss: "漏调用", false_alarm: "误触发" };
+  const filters = document.getElementById("filters");
+  const category = document.getElementById("category");
+  const caseList = document.getElementById("cases");
+  const detail = document.getElementById("detail");
+  const counts = { all: report.total, pass: report.correct, miss: report.missed, false_alarm: report.false_alarms };
+  let filter = "all";
+  let selected = report.rows.find(row => row.stored.length) || report.rows[0];
+
+  function node(tag, text, css) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (css) element.className = css;
+    return element;
+  }
+  function label(result) {
+    return node("span", statusText[result], "status " + result);
+  }
+  function metric(value, caption) {
+    const box = node("div", undefined, "metric");
+    box.append(node("strong", value), node("span", caption));
+    return box;
+  }
+  function valueList(items) {
+    const group = node("div", undefined, "kv");
+    for (const [name, value] of items) {
+      const span = node("span", name + " ");
+      span.append(node("b", value));
+      group.append(span);
+    }
+    return group;
+  }
+  function button(text, pressed, action, css = 'filter') {
+    const control = node('button', text, css);
+    control.type = 'button';
+    control.setAttribute('aria-pressed', String(pressed));
+    control.addEventListener('click', action);
+    return control;
+  }
+  function showSnapshot(target, snapshot) {
+    if (!snapshot) {
+      target.replaceChildren(node('p', '已移出全局记忆，跨聊天无法召回。'));
+      return;
+    }
+    const fields = [];
+    if (snapshot.event_date) fields.push(['日期', snapshot.event_date]);
+    if (snapshot.location) fields.push(['地点', snapshot.location]);
+    if (snapshot.saved_at) fields.push(['保存于', displayTime(snapshot.saved_at)]);
+    target.replaceChildren(valueList(fields), node('p', snapshot.summary));
+  }
+  function displayTime(stamp) {
+    return stamp.slice(0, 19).replace('T', ' ') + '（北京时间）';
+  }
+  function showTimeline(container, example, index = 0, age = 0) {
+    const run = example.timelines[index];
+    const steps = run.stages;
+    const maxDay = Math.ceil(steps.at(-1).day);
+    const section = node('section', undefined, 'timeline');
+    const controls = node('div', undefined, 'timeline-controls');
+    const current = node('output');
+    const preview = node('div', undefined, 'memory-preview');
+    preview.setAttribute('aria-live', 'polite');
+    controls.append(node('h3', '全局记忆时间轴'));
+    if (example.repeat) {
+      const choices = node('div', undefined, 'filters');
+      for (const [position, label] of [[0, '首次提及'], [1, '再次提及后']]) {
+        choices.append(button(label, index === position, () => {
+          showTimeline(container, example, position, age);
+          container.querySelectorAll('.timeline-controls button')[position].focus();
+        }));
+      }
+      controls.append(choices);
+    }
+    const info = node('p', `计时起点 ${run.anchor.slice(0, 10)} · 提及 ${run.mentions} 次`, 'muted');
+    section.append(controls, info);
+    if (index === 1) section.append(node('p', '第 2 天再次确认同一事件，无需新增一条。' + example.repeat.text, 'repeat-input'));
+    const slider = node('input', undefined, 'time-range');
+    slider.type = 'range';
+    slider.id = 'age-days';
+    slider.min = '0';
+    slider.max = String(maxDay);
+    slider.step = 'any';
+    slider.value = String(Math.min(age, maxDay));
+    slider.setAttribute('aria-label', '距本次提及的天数');
+    current.htmlFor = slider.id;
+    const scale = node('div', undefined, 'time-scale');
+    const labels = ['完整摘要', '保留日期', '仅地点或主题', '从全局移出'];
+    const markers = steps.map((step, position) => {
+      const marker = button('', false, () => {
+        slider.value = String(step.day);
+        update();
+      }, 'filter time-step');
+      marker.append(node('strong', `满 ${step.day} 天`), node('small', labels[position]));
+      scale.append(marker);
+      return marker;
+    });
+    function update() {
+      age = Number(slider.value);
+      const position = steps.findLastIndex(step => step.day <= age);
+      current.textContent = `距本次提及 ${Number(age.toFixed(1))} 天`;
+      for (const [i, marker] of markers.entries()) marker.setAttribute('aria-pressed', String(i === position));
+      showSnapshot(preview, steps[position].snapshot);
+    }
+    slider.addEventListener('input', update);
+    section.append(scale, current, slider, preview, node('p', '原消息一直可以在原聊天框查看。', 'muted'));
+    container.replaceChildren(section);
+    update();
+  }
+  function renderDemo() {
+    const tabs = document.getElementById('demo-tabs');
+    const body = document.getElementById('demo-detail');
+    const scenes = [['event', '生活事件'], ['attribute', '长期属性'], ['question', '知识提问'],
+      ['interest', '从提问推断兴趣'], ['skipped', '仅留在原聊天']];
+    const controls = [];
+    function show(key) {
+      for (const [id, control] of controls) control.setAttribute('aria-pressed', String(id === key));
+      const example = report.demo[key];
+      if (key === 'interest') {
+        const slider = node('input', undefined, 'time-range');
+        slider.type = 'range';
+        slider.min = '1';
+        slider.max = String(example.length);
+        slider.value = '1';
+        slider.setAttribute('aria-label', '模拟已发送的问题数');
+        const count = node('p');
+        const list = node('ol', undefined, 'interest-list');
+        const preview = node('div', undefined, 'memory-preview');
+        preview.setAttribute('aria-live', 'polite');
+        function update() {
+          const total = Number(slider.value);
+          const latest = example[total - 1];
+          count.textContent = `《Re:0》 · 同主题提及 ${total} 次 · 下一次推断 ${latest.pending}/3`;
+          list.replaceChildren(...example.slice(0, total).map(turn => {
+            const item = node('li', turn.summary);
+            item.append(node('p', '保存于 ' + displayTime(turn.saved_at), 'muted'));
+            return item;
+          }));
+          if (latest.inferred) {
+            showSnapshot(preview, latest.inferred);
+            preview.append(node('p', `第 ${latest.inferred.batch} 次推断`, 'muted'));
+          } else {
+            preview.textContent = '已保存提问事件，尚无兴趣推断。';
+          }
+        }
+        slider.addEventListener('input', update);
+        body.replaceChildren(count, slider, list, preview);
+        update();
+        return;
+      }
+      body.replaceChildren(node('p', example.text, 'demo-message'), valueList([
+        ['本地判断', example.method], ['摘要 API', example.called ? '已调用（模拟）' : '跳过'],
+        ['全局新增', `${example.saved} 条`],
+      ]));
+      if (example.timelines) {
+        const timeline = node('div');
+        body.append(timeline);
+        showTimeline(timeline, example);
+      } else if (example.snapshot) {
+        const preview = node('div', undefined, 'memory-preview');
+        showSnapshot(preview, example.snapshot);
+        body.append(node('p', '一年后仍可从全局记忆读取', 'muted'), preview);
+      } else {
+        body.append(node('p', '完整保存在当前聊天框。', 'memory-preview'));
+      }
+    }
+    for (const [key, label] of scenes) {
+      const control = button(label, false, () => show(key));
+      controls.push([key, control]);
+      tabs.append(control);
+    }
+    show('event');
+  }
+  function stage(number, title, ...content) {
+    const item = node("li", undefined, "stage");
+    const body = node("div", undefined, "stage-body");
+    body.append(node("h3", title), ...content);
+    item.append(node("span", number, "stage-label"), body);
+    return item;
+  }
+  function scores(row) {
+    const group = node("div", undefined, "scores");
+    for (const [title, value] of [["值得记", row.positive], ["跳过", row.negative]]) {
+      const line = node("div", undefined, "score");
+      const track = node("div", undefined, "track");
+      const fill = node("div", undefined, "fill");
+      fill.style.width = Math.round(Math.max(0, Math.min(1, value)) * 100) + "%";
+      track.setAttribute("aria-hidden", "true");
+      track.append(fill);
+      line.append(node("span", title), track, node("span", value.toFixed(3)));
+      group.append(line);
+    }
+    return group;
+  }
+  function show(row) {
+    detail.replaceChildren();
+    if (!row) {
+      detail.append(node("p", "当前筛选条件下没有样例。", "muted"));
+      return;
+    }
+    const header = node("div", undefined, "panel-header");
+    header.append(node("h2", row.category + " · " + String(row.id).padStart(2, "0")), label(row.result));
+    detail.append(header, node("p", row.text, "utterance"));
+    if (row.history) {
+      const context = node("details", undefined, "context");
+      context.append(node("summary", "上一轮对话"), node("p", "用户　" + row.history[0]), node("p", "助手　" + row.history[1]));
+      detail.append(context);
+    }
+    const stages = node("ol", undefined, "stages");
+    const match = [
+      valueList([["预期摘要 API", row.label === "extract" ? "调用" : "跳过"], ["方式", row.method]]),
+    ];
+    if (row.positive !== null && row.negative !== null) {
+      match.push(scores(row));
+    }
+    stages.append(stage("1", "本地判断", ...match));
+    stages.append(stage("2", "摘要请求（模拟）",
+      valueList([["请求", row.called ? "已触发" : "跳过"], ["候选", row.candidates ?? "—"], ["校验通过", row.valid]])));
+    const written = [valueList([["新增", row.stored.length + " 条"]])];
+    for (const record of row.stored) {
+      const item = node("div", undefined, "record");
+      const type = ["event", "plan", "mood", "question"].includes(record.kind) ? "事件" : "属性";
+      item.append(node("p", record.summary), node("p", [type, record.topic, record.event_date, record.location]
+        .filter(Boolean).join(" · "), "muted"));
+      written.push(item);
+    }
+    if (row.stored.length === 0 && row.called && row.candidates === 0) {
+      written.push(node("p", "模拟接口返回 0 条候选。", "muted"));
+    }
+    stages.append(stage("3", "测试数据库写入", ...written));
+    detail.append(stages);
+    if (row.recalled.length) {
+      const recall = node("details", undefined, "context");
+      recall.append(node("summary", "本轮召回 " + row.recalled.length + " 条测试摘要"));
+      for (const item of row.recalled) recall.append(node("p", item.summary));
+      detail.append(recall);
+    }
+  }
+  function refresh() {
+    const subset = report.rows.filter(row =>
+      (filter === "all" || row.result === filter) &&
+      (category.value === "all" || row.category === category.value));
+    if (!subset.includes(selected)) selected = subset[0];
+    caseList.replaceChildren();
+    document.getElementById("case-count").textContent = subset.length + " 条";
+    for (const row of subset) {
+      const button = node("button", undefined, "case");
+      const meta = node("div", undefined, "case-meta");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(row === selected));
+      meta.append(node("span", String(row.id).padStart(2, "0") + " · " + row.category, "muted"), label(row.result));
+      button.append(meta, node("span", row.text));
+      button.addEventListener("click", () => {
+        selected = row;
+        for (const item of caseList.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item === button));
+        show(row);
+      });
+      caseList.append(button);
+    }
+    if (!subset.length) caseList.append(node("p", "没有匹配结果。", "muted foot"));
+    show(selected);
+  }
+
+  document.getElementById("subtitle").textContent =
+    report.total + " 条独立中文样例 · 本地 BGE · 模拟 DeepSeek · 隔离 SQLite";
+  document.getElementById("metrics").append(
+    metric((100 * report.correct / report.total).toFixed(0) + "%", "摘要 API 判断 · " + report.correct + "/" + report.total),
+    metric(report.missed, "漏调用 · 应调用却跳过"),
+    metric(report.false_alarms, "误触发 · 应跳过却调用"),
+    metric(report.skipped, "跳过摘要请求 · " + report.skipped + "/" + report.total),
+  );
+  document.getElementById("footer").textContent =
+    "模拟摘要调用 " + report.called + " 次 · 实际写入 " + report.stored + " 条测试记忆 · 本地每轮中位耗时 " +
+    report.median_ms.toFixed(1) + " ms";
+  for (const [key, title] of [["all", "全部"], ["miss", "漏调用"], ["false_alarm", "误触发"], ["pass", "判对"]]) {
+    const button = node("button", title + " " + counts[key], "filter");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(key === filter));
+    button.addEventListener("click", () => {
+      filter = key;
+      for (const item of filters.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item === button));
+      refresh();
+    });
+    filters.append(button);
+  }
+  for (const name of new Set(report.rows.map(row => row.category))) {
+    const option = node("option", name);
+    option.value = name;
+    category.append(option);
+  }
+  category.addEventListener("change", refresh);
+  document.querySelector('.page-nav a[href="#evaluation"]').textContent = `${report.total} 条评测`;
+  renderDemo();
+  refresh();
+</script>
+</body>
+</html>

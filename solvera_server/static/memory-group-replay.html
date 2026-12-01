@@ -1,0 +1,233 @@
+<!-- SPDX-FileCopyrightText: 2026 Solvera contributors
+     SPDX-License-Identifier: GPL-3.0-only -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solvera · 全局记忆回放</title>
+  <style>
+    :root { color-scheme: light; --bg: #eef2f9; --ink: #18243d; --muted: #53617a; --line: #d4ddec;
+      --blue: #304db6; --tint: #eaf0ff; --white: #fff; --green: #15664d; --mint: #e5f5ec; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+    main { max-width: 1340px; margin: auto; padding: clamp(18px, 4vw, 48px); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.7rem, 5vw, 2.7rem); line-height: 1.2; }
+    h2 { font-size: 1.15rem; }
+    h3 { font-size: 1rem; }
+    small { font-size: 0.84rem; }
+    .muted { color: var(--muted); }
+    .intro { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; }
+    .intro p { margin-top: 10px; }
+    .intro a { color: var(--blue); text-underline-offset: 4px; }
+    .panel { background: var(--white); border: 1px solid var(--line); border-radius: 16px; min-width: 0; }
+    .transport { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 22px;
+      margin: 23px 0 18px; padding: 13px 16px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { font: inherit; color: inherit; background: var(--white); border: 1px solid var(--line); border-radius: 8px;
+      padding: 7px 11px; cursor: pointer; }
+    button:hover { border-color: var(--blue); }
+    button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+    button:focus-visible, summary:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    #play { color: var(--white); background: var(--blue); border-color: var(--blue); min-width: 6em; }
+    .scrub { display: flex; align-items: center; gap: 12px; }
+    .scrub output { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; accent-color: var(--blue); min-width: 0; }
+    .layout { display: grid; grid-template-columns: minmax(235px, .78fr) minmax(0, 1.06fr) minmax(295px, 1.16fr);
+      align-items: start; gap: 14px; }
+    .panel-head { padding: 15px 17px 13px; border-bottom: 1px solid var(--line); }
+    .panel-head .muted { font-size: .9rem; margin-top: 2px; }
+    #feed { padding: 5px 8px 8px; }
+    .turn { display: block; width: 100%; text-align: left; margin: 5px 0; border-color: transparent; padding: 9px 10px;
+      overflow-wrap: anywhere; }
+    .turn small { display: block; color: var(--muted); margin-bottom: 2px; }
+    .turn[aria-current=true] { background: var(--tint); border-color: #9cafe4; box-shadow: inset 3px 0 var(--blue); }
+    .content { padding: 16px 17px; }
+    .message { border-radius: 9px; background: var(--tint); padding: 12px 14px; overflow-wrap: anywhere; }
+    .message small { display: block; margin-bottom: 4px; }
+    dl { margin: 6px 0 0; }
+    .field { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .field:last-child { border-bottom: 0; padding-bottom: 2px; }
+    dt { color: var(--muted); font-size: .88rem; }
+    dd { margin: 3px 0 0; }
+    .group-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .badge { color: var(--blue); background: var(--tint); display: inline-block; border-radius: 999px;
+      padding: 3px 9px; font-size: .86rem; white-space: nowrap; }
+    .progress-line { font-size: .9rem; margin: 12px 0 6px; }
+    progress { display: block; width: 100%; height: 8px; appearance: none; border: none; border-radius: 8px;
+      background: var(--tint); overflow: hidden; accent-color: var(--blue); }
+    progress[hidden] { display: none; }
+    progress::-webkit-progress-bar { background: var(--tint); }
+    progress::-webkit-progress-value { background: var(--blue); border-radius: 8px; }
+    .conclusion { margin-top: 14px; padding: 12px; background: var(--bg); border-radius: 9px; overflow-wrap: anywhere; }
+    .conclusion.changed { color: var(--green); background: var(--mint); }
+    .conclusion p { margin-top: 5px; }
+    details { margin-top: 14px; }
+    summary { color: var(--blue); cursor: pointer; }
+    #records { list-style: none; padding: 0; margin: 8px 0 0; }
+    #records li { border-top: 1px solid var(--line); padding: 8px 0; overflow-wrap: anywhere; }
+    #records li[data-current] { border-left: 3px solid var(--blue); padding-left: 8px; }
+    #records small { display: block; margin-top: 2px; }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: minmax(220px, .8fr) minmax(0, 1.2fr); }
+      .group { grid-column: 2; }
+      .messages { grid-row: span 2; }
+    }
+    @media (max-width: 640px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .group, .messages { grid-column: auto; grid-row: auto; }
+      .transport { grid-template-columns: minmax(0, 1fr); }
+      #feed { max-height: 220px; overflow: auto; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div>
+      <h1>全局记忆回放</h1>
+      <p class="muted">用两个模拟聊天窗口，查看保存、归组和每满三条更新一次的兴趣推断。</p>
+    </div>
+    <a href="memory-gate-report.html">查看 100 条评测</a>
+  </header>
+  <section class="panel transport" aria-label="回放控制">
+    <div class="buttons">
+      <button id="previous" type="button">上一条</button>
+      <button id="play" type="button">自动播放</button>
+      <button id="next" type="button">下一条</button>
+    </div>
+    <label class="scrub"><output id="position" for="seek"></output><input id="seek" type="range" aria-label="选择消息"></label>
+  </section>
+  <div class="layout">
+    <section class="panel messages" aria-labelledby="messages-heading">
+      <div class="panel-head"><h2 id="messages-heading">两处聊天</h2><p class="muted">点一条消息跳到当时的记录</p></div>
+      <nav id="feed" aria-label="聊天消息"></nav>
+    </section>
+    <section class="panel" aria-labelledby="processing-heading">
+      <div class="panel-head"><h2 id="processing-heading">本条处理过程</h2></div>
+      <div class="content" id="processing" aria-live="polite"></div>
+    </section>
+    <section class="panel group" aria-labelledby="group-heading">
+      <div class="panel-head group-title"><h2 id="group-heading">全局摘要库</h2><span class="badge" id="topic"></span></div>
+      <div class="content">
+        <h3 id="count"></h3>
+        <p class="muted progress-line" id="batch-progress"></p>
+        <progress id="progress" aria-label="下一次推断进度"></progress>
+        <div class="conclusion" id="conclusion" aria-live="polite"></div>
+        <details open><summary id="record-count"></summary><ul id="records"></ul></details>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="replay-data">{"topic":"《Re:0》","batch_size":3,"steps":[{"text":"Re0 的莱因哈鲁特是谁？","window":"A","time":"2026-11-27T19:00:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"}],"inferred":null,"confirmed":null,"progress":{"count":1,"pending":1,"confirmed":false},"counted":true},{"text":"《Re:0》的莱因哈鲁特是谁？","window":"B","time":"2026-11-27T19:01:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"}],"inferred":null,"confirmed":null,"progress":{"count":1,"pending":1,"confirmed":false},"counted":false},{"text":"太阳系有多大？","window":"B","time":"2026-11-27T19:02:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":3,"kind":"question","topic":"知识提问","saved_at":"2026-11-27T19:02:00+08:00","event_date":"2026-11-27","summary":"用户问过「太阳系有多大」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"}],"inferred":null,"confirmed":null,"progress":{"count":1,"pending":1,"confirmed":false},"counted":false},{"text":"《Re:0》的故事发生在哪里？","window":"A","time":"2026-11-27T19:03:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"}],"inferred":null,"confirmed":null,"progress":{"count":2,"pending":2,"confirmed":false},"counted":true},{"text":"请记住，我今天在家看了《Re:0》第一集。","window":"B","time":"2026-11-27T19:04:00+08:00","method":"明确要求记住","called":true,"saved":1,"record":{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"}],"inferred":{"id":"interest:《Re:0》","kind":"inferred_interest","topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"","summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","inference_count":1},"confirmed":null,"progress":{"count":3,"pending":0,"confirmed":false},"counted":true},{"text":"从零开始的异世界生活动画有几季？","window":"A","time":"2026-11-27T19:05:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"}],"inferred":{"id":"interest:《Re:0》","kind":"inferred_interest","topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"","summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","inference_count":1},"confirmed":null,"progress":{"count":4,"pending":1,"confirmed":false},"counted":true},{"text":"Re0 里的拉姆和雷姆是什么关系？","window":"B","time":"2026-11-27T19:06:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":7,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:06:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"},{"id":7,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:06:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」"}],"inferred":{"id":"interest:《Re:0》","kind":"inferred_interest","topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"","summary":"用户可能对《Re:0》感兴趣（依据 3 条同主题记录）","inference_count":1},"confirmed":null,"progress":{"count":5,"pending":2,"confirmed":false},"counted":true},{"text":"《Re:0》的小说和动画有什么区别？","window":"A","time":"2026-11-27T19:07:00+08:00","method":"本地记录知识提问","called":false,"saved":1,"record":{"id":8,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的小说和动画有什么区别」"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"},{"id":7,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:06:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」"},{"id":8,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的小说和动画有什么区别」"}],"inferred":{"id":"interest:《Re:0》","kind":"inferred_interest","topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"","summary":"用户可能对《Re:0》感兴趣（依据 6 条同主题记录）","inference_count":2},"confirmed":null,"progress":{"count":6,"pending":0,"confirmed":false},"counted":true},{"text":"继续","window":"B","time":"2026-11-27T19:08:00+08:00","method":"过渡语","called":false,"saved":0,"record":null,"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"},{"id":7,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:06:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」"},{"id":8,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的小说和动画有什么区别」"}],"inferred":{"id":"interest:《Re:0》","kind":"inferred_interest","topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"","summary":"用户可能对《Re:0》感兴趣（依据 6 条同主题记录）","inference_count":2},"confirmed":null,"progress":{"count":6,"pending":0,"confirmed":false},"counted":false},{"text":"我喜欢Re0","window":"B","time":"2026-11-27T19:09:00+08:00","method":"偏好确认","called":true,"saved":1,"record":{"id":9,"kind":"preference","topic":"兴趣","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:09:00+08:00","event_date":"","summary":"用户喜欢Re0"},"records":[{"id":1,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:00:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 的莱因哈鲁特是谁」"},{"id":2,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:01:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的莱因哈鲁特是谁」"},{"id":4,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:03:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的故事发生在哪里」"},{"id":5,"kind":"event","topic":"娱乐","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:04:00+08:00","event_date":"2026-11-27","summary":"用户在家看了《Re:0》第一集"},{"id":6,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:05:00+08:00","event_date":"2026-11-27","summary":"用户问过「从零开始的异世界生活动画有几季」"},{"id":7,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:06:00+08:00","event_date":"2026-11-27","summary":"用户问过「Re0 里的拉姆和雷姆是什么关系」"},{"id":8,"kind":"question","topic":"《Re:0》","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:07:00+08:00","event_date":"2026-11-27","summary":"用户问过「《Re:0》的小说和动画有什么区别」"},{"id":9,"kind":"preference","topic":"兴趣","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:09:00+08:00","event_date":"","summary":"用户喜欢Re0"}],"inferred":null,"confirmed":{"id":9,"kind":"preference","topic":"兴趣","interest_topic":"《Re:0》","saved_at":"2026-11-27T19:09:00+08:00","event_date":"","summary":"用户喜欢Re0"},"progress":{"count":6,"pending":0,"confirmed":true},"counted":false}]}</script>
+<script>
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const { topic, batch_size: batchSize, steps } = JSON.parse(byId('replay-data').textContent);
+  const byKind = { question: '提问事件', event: '生活事件', preference: '明确喜好' };
+  const seek = byId('seek');
+  let current = 0;
+  let timer;
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function shownTime(time) {
+    return time.slice(0, 19).replace('T', ' ');
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = undefined;
+    byId('play').textContent = '自动播放';
+  }
+  function jump(index) {
+    stop();
+    current = index;
+    render();
+  }
+  function render() {
+    const step = steps[current];
+    const previous = steps[current - 1];
+    const { record, inferred, confirmed, progress } = step;
+    const updated = inferred && inferred.inference_count > (previous?.inferred?.inference_count ?? 0);
+    seek.value = current;
+    byId('position').textContent = `${current + 1} / ${steps.length}`;
+    byId('previous').disabled = current === 0;
+    byId('next').disabled = current === steps.length - 1;
+    for (const [index, button] of buttons.entries()) button.setAttribute('aria-current', String(index === current));
+
+    const message = element('div', undefined, 'message');
+    message.append(element('small', `聊天 ${step.window} · ${shownTime(step.time)}`, 'muted'), element('p', step.text));
+    let grouping = '原文保存在当前聊天';
+    if (record?.interest_topic === topic) {
+      if (confirmed?.id === record.id) grouping = `归到 ${topic} · 明确喜好优先`;
+      else grouping = step.counted ? `归到 ${topic} · 有效提及 +1` : `归到 ${topic} · 与已有提问重复`;
+    } else if (record) {
+      grouping = `归到「${record.topic}」 · ${topic} 的计数保持不变`;
+    }
+    const fields = [['本地判断', step.method], ['摘要 API', step.called ? '调用（模拟）' : '跳过'],
+      ['全局摘要', step.saved ? `新增 ${step.saved} 条` : '无新增'], ['归组与计数', grouping]];
+    if (record) {
+      fields.push(['保存时间（北京时间）', shownTime(record.saved_at)]);
+      if (record.event_date) fields.push(['发生日期', record.event_date]);
+    }
+    const list = element('dl');
+    for (const [label, value] of fields) {
+      const field = element('div', undefined, 'field');
+      field.append(element('dt', label), element('dd', value));
+      list.append(field);
+    }
+    byId('processing').replaceChildren(message, list);
+
+    byId('count').textContent = `${progress.count} 条有效提及`;
+    byId('batch-progress').textContent = confirmed ? '采用用户明确表达的喜好' : `下一次推断 ${progress.pending} / ${batchSize}`;
+    const meter = byId('progress');
+    meter.hidden = Boolean(confirmed);
+    meter.value = progress.pending;
+    const conclusion = byId('conclusion');
+    conclusion.classList.toggle('changed', Boolean(updated || confirmed));
+    const result = confirmed ?? inferred;
+    const heading = confirmed ? '明确喜好' : inferred ? `第 ${inferred.inference_count} 次推断${updated ? ' · 本条触发' : ''}` : '尚未形成推断';
+    conclusion.replaceChildren(element('h3', heading));
+    if (result) conclusion.append(element('p', result.summary), element('small', `保存于 ${shownTime(result.saved_at)}（北京时间）`));
+    byId('record-count').textContent = `${topic} · ${step.records.length} 条摘要`;
+    byId('records').replaceChildren(...step.records.map(item => {
+      const row = element('li', item.summary);
+      if (item.id === record?.id) row.dataset.current = '';
+      row.append(element('small', `${byKind[item.kind]} · 保存于 ${shownTime(item.saved_at)}`, 'muted'));
+      return row;
+    }));
+  }
+  const buttons = steps.map((step, index) => {
+    const button = element('button', undefined, 'turn');
+    button.type = 'button';
+    button.append(element('small', `聊天 ${step.window} · ${step.time.slice(11, 16)}`), document.createTextNode(step.text));
+    button.addEventListener('click', () => jump(index));
+    return button;
+  });
+  byId('feed').append(...buttons);
+  byId('topic').textContent = topic;
+  byId('progress').max = batchSize;
+  seek.min = 0;
+  seek.max = steps.length - 1;
+  seek.addEventListener('input', () => jump(Number(seek.value)));
+  byId('previous').addEventListener('click', () => jump(current - 1));
+  byId('next').addEventListener('click', () => jump(current + 1));
+  byId('play').addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    if (current === steps.length - 1) current = 0;
+    byId('play').textContent = '暂停';
+    render();
+    timer = setInterval(() => {
+      current += 1;
+      render();
+      if (current === steps.length - 1) stop();
+    }, 1700);
+  });
+  render();
+</script>
+</body>
+</html>

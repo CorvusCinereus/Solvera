@@ -1,0 +1,21 @@
+# Tested runtime lock, Python 3.12, 2026-11-24
+tzdata==2026.6
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.28.1
+pydantic==2.14.4
+python-dotenv==1.2.4
+PyYAML==6.0.4
+starlette==1.10.0
+anyio==4.16.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+annotated-doc==0.0.7
+opentelemetry-api==1.45.2
+click==8.5.1
+h11==0.16.0
+certifi==2026.11.20
+httpcore==1.0.9
+idna==3.20
+annotated-types==0.8.0
+pydantic-core==2.50.5

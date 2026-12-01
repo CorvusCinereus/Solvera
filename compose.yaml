@@ -1,0 +1,34 @@
+services:
+  agent:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      AGENT_DATA_DIR: /app/data
+    volumes:
+      - agent-data:/app/data
+    ports:
+      - target: 8000
+        published: "${SERVER_PORT:-8000}"
+        host_ip: "${SERVER_HOST:-127.0.0.1}"
+        protocol: tcp
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      AGENT_DOMAIN: ${AGENT_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - agent
+volumes:
+  agent-data:
+  caddy-data:
+  caddy-config:

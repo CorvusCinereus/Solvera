@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solvera · 语音测试台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#202635;font:15px/1.6 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:24px}section{background:white;border:1px solid #e1e5ed;border-radius:14px;padding:20px;margin:14px 0}h1{font-size:25px}h2{font-size:18px}input,select,textarea,button{font:inherit;width:100%;border:1px solid #cbd3df;border-radius:8px;padding:9px;margin:5px 0}button{cursor:pointer;background:#243f77;color:white;border:0}button:disabled{opacity:.45;cursor:default}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}.muted{color:#647086}.error{color:#b02b32}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f8;padding:12px;border-radius:8px}audio{width:100%}@media(max-width:600px){.row{display:block}}a{color:#243f77}
+</style>
+<main>
+<h1>Solvera · 语音测试台</h1><a href="/">返回聊天和记忆测试台</a>
+<p class="muted">所有识别、记忆、LLM 和合成请求均发送至当前 Agent 服务端。测试台不加载任何模型。</p>
+<section><h2>连接账号</h2><input id="token" type="password" autocomplete="off" placeholder="用户访问令牌"><button id="connect">连接</button><p id="cap" class="muted"></p></section>
+<section><h2>会话与人格音色</h2><label>人格<select id="persona"></select></label><div class="row"><select id="voice"><option value="female">女声</option><option value="male">男声</option><option value="female_low">低音女声</option><option value="male_low">低音男声</option><option value="female_high">高音女声</option><option value="male_high">高音男声</option></select><input id="speed" type="number" min="0.75" max="1.5" step="0.05" value="1" aria-label="语速"></div><button id="saveVoice">保存所选人格音色</button><div class="row"><select id="conversation"></select><button id="new">使用所选人格创建会话</button></div><p class="muted">已有会话仍使用创建时绑定的人格。音色预设是风格提示，不保证每次完全相同。</p></section>
+<section><h2>语音对话</h2><input id="file" type="file" accept=".wav,audio/wav"><div class="row"><select id="language"><option value="zh">中文</option><option value="en">英文</option><option value="auto">自动识别</option></select><select id="algorithm"><option value="adaptive">演化记忆</option><option value="summary">摘要记忆</option><option value="keyword">关键词</option><option value="hybrid">混合</option></select></div><div class="row"><button id="transcribe">仅识别</button><button id="send">语音发送到 Agent</button></div><p class="muted">上传 16 位 PCM WAV（最多 60 秒、12 MiB）。语音发送后将把识别文字作为正常聊天消息保存。</p><h3>识别结果</h3><pre id="transcript">未识别</pre><h3>Agent 回答</h3><pre id="answer">暂无回答</pre><button id="speak">朗读当前回答</button><audio id="audio" controls></audio><p id="status" class="muted"></p></section>
+<section><h2>独立语音合成</h2><textarea id="text" maxlength="1000" rows="3" placeholder="输入要朗读的文字"></textarea><button id="tts">生成测试语音</button><p class="muted">使用上方选中的音色与语速；独立合成不会写入聊天记忆。</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let token='',ready=false,working=false,runId='',objectURL=null,voiceRequest=null;
+const voiceButtons=['transcribe','send','speak','tts'];
+function setStatus(text,error=false){$('status').textContent=text;$('status').className=error?'error':'muted'}
+function controls(){for(const id of ['connect','saveVoice','new','persona','voice','speed','conversation','file','language','algorithm',...voiceButtons]) $(id).disabled=working || (id!=='connect'&&!token) || (voiceButtons.includes(id)&&!ready) || (id==='speak'&&!runId)}
+function clearAudio(){if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;$('audio').removeAttribute('src');$('audio').load()}
+function play(blob){clearAudio();objectURL=URL.createObjectURL(blob);$('audio').src=objectURL}
+async function request(path, options={}){const r=await fetch(path,{...options,headers:{Authorization:'Bearer '+token,...options.headers}});if(!r.ok){let code;try{const j=await r.json();code=j.error||j.detail}catch{}throw Error(code||('HTTP '+r.status))}return r}
+async function json(path,options){return (await request(path,options)).json()}
+function payload(value,method='POST'){return {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)}}
+function list(element,data){element.replaceChildren();for(const x of data)element.add(new Option(x.name||x.title||x.id,x.id))}
+async function loadVoice(){if(!$('persona').value)return;const data=await json('/personas/'+encodeURIComponent($('persona').value)+'/voice');$('voice').value=data.voice;$('speed').value=data.speed}
+async function conversations(selected){list($('conversation'),await json('/conversations'));if(selected)$('conversation').value=selected}
+function wav(){const f=$('file').files[0];if(!f)throw Error('请选择 WAV 文件');if(f.size>12*1024*1024)throw Error('文件过大');return f}
+function wavOptions(){return {method:'POST',headers:{'Content-Type':'audio/wav'},body:wav()}}
+async function guard(fn){if(working)return;working=true;controls();try{await fn()}catch(e){setStatus(e.message,true)}finally{working=false;controls()}}
+$('connect').onclick=()=>guard(async()=>{token=$('token').value.trim();ready=false;runId='';voiceRequest=null;clearAudio();try{const me=await json('/me');const cap=await json('/voice/capabilities');ready=cap.enabled;$('cap').textContent=me.name+' · '+cap.provider+(cap.mock?'（固定转写与测试音，不是真实模型）':cap.enabled?'（本地模型，首次加载较慢）':'（语音未启用）');list($('persona'),await json('/personas'));await conversations();await loadVoice();setStatus('已连接')}catch(e){token='';throw e}});
+$('persona').onchange=()=>guard(loadVoice);
+$('conversation').onchange=()=>{runId='';voiceRequest=null;clearAudio();controls()};
+$('saveVoice').onclick=()=>guard(async()=>{await json('/personas/'+encodeURIComponent($('persona').value)+'/voice',payload({voice:$('voice').value,speed:Number($('speed').value)},'PATCH'));setStatus('已保存人格音色')});
+$('new').onclick=()=>guard(async()=>{const c=await json('/conversations',payload({persona_id:$('persona').value,title:'语音测试'}));await conversations(c.id);runId='';voiceRequest=null;clearAudio();setStatus('会话已创建')});
+$('transcribe').onclick=()=>guard(async()=>{setStatus('正在识别…');const r=await json('/voice/transcribe?language='+$('language').value,wavOptions());$('transcript').textContent=r.text;setStatus('识别完成')});
+$('send').onclick=()=>guard(async()=>{const cid=$('conversation').value;if(!cid)throw Error('请选择会话');const opts=wavOptions(),file=opts.body;const key=JSON.stringify([cid,file.name,file.size,file.lastModified,$('language').value,$('algorithm').value]);if(!voiceRequest||voiceRequest.key!==key)voiceRequest={key,id:(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())};const q=new URLSearchParams({language:$('language').value,algorithm:$('algorithm').value,request_id:voiceRequest.id});setStatus('正在识别并提交 Agent…');const r=await json('/conversations/'+encodeURIComponent(cid)+'/voice-runs?'+q,opts);voiceRequest=null;runId=r.id;$('transcript').textContent=r.transcript;clearAudio();$('answer').textContent='等待回答…';for(let i=0;i<360;i++){const run=await json('/runs/'+runId);if(!['queued','running'].includes(run.status)){$('answer').textContent=run.answer||run.error;setStatus(run.status==='completed'?'回答完成，可朗读':'任务结束：'+run.error,run.status!=='completed');if(run.status!=='completed')runId='';return}await new Promise(resolve=>setTimeout(resolve,1000))}setStatus('回答仍在服务器处理中，可在普通聊天测试台恢复会话')});
+$('file').onchange=()=>{voiceRequest=null};
+$('speak').onclick=()=>guard(async()=>{setStatus('正在合成…');const result=await request('/runs/'+runId+'/speech',{method:'POST'});play(await result.blob());setStatus(result.headers.get('X-Speech-Truncated')==='true'?'音频已生成（仅朗读前 1000 字）':'音频已生成，点击播放')});
+$('tts').onclick=()=>guard(async()=>{setStatus('正在合成…');const r=await request('/voice/synthesize',payload({text:$('text').value,voice:$('voice').value,speed:Number($('speed').value)}));play(await r.blob());setStatus('音频已生成，点击播放')});
+window.addEventListener('pagehide',clearAudio);controls();
+</script>
+</html>

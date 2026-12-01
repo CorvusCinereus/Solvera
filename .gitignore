@@ -1,0 +1,10 @@
+.venv/
+.venv-image/
+.venv-voice/
+.env
+data/
+.cache/
+.tmp/
+__pycache__/
+*.pyc
+*.egg-info/
