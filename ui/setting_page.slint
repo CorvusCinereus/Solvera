@@ -1,0 +1,101 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { ListView, ScrollView } from "std-widgets.slint";
+import { AppConfigManager } from "config.slint";
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <int> id;
+    in-out property <int> current_id;
+
+    background: (id == current_id) ? #E9F0FF : transparent;
+    border-radius: 10px;
+    height: 40px;
+
+    Text {
+        text: text;
+        color: black;
+        font-size: AppConfigManager.config.font-size;
+        vertical-alignment: TextVerticalAlignment.center;
+    }
+
+    tch-area := TouchArea {
+        clicked => {
+            current_id = id;
+        }
+    }
+
+    animate background {
+        duration: 150ms;
+        easing: spring(0.6);
+    }
+}
+
+export component SettingPage inherits PopupWindow {
+    close-policy: close-on-click-outside;
+
+    property <int> current_id: 0;
+
+    Rectangle {
+        background: white;
+        border-radius: 20px;
+        drop-shadow-blur: 15px;
+        drop-shadow-color: black;
+        drop-shadow-offset-y: 5px;
+
+        VerticalLayout {
+            Rectangle {
+                background: #F7F9FC;
+                border-top-left-radius: 20px;
+                border-top-right-radius: 20px;
+                height: 40px;
+
+                Text {
+                    text: "设置";
+                    color: black;
+                    font-size: AppConfigManager.config.font-size;
+                    vertical-alignment: TextVerticalAlignment.center;
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: #E8EAEC;
+                    border-bottom-left-radius: 20px;
+
+                    VerticalLayout {
+                        padding: 15px;
+
+                        ListView {
+                            for tab in [
+                                {id: 0, text: "基础"},
+                                {id: 1, text: "模型"}
+                            ] : Tab {
+                                id: tab.id;
+                                text: tab.text;
+                                current_id <=> current_id;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 4;
+                    border-bottom-right-radius: 20px;
+
+                    VerticalLayout {
+                        padding: 15px;
+
+                        ScrollView {}
+                    }
+                }
+            }
+        }
+    }
+}

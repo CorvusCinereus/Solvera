@@ -3,9 +3,13 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() {
-    solvera_lib::run()
+use solvera::Solvera;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let app = Solvera::new()?;
+    app.run()?;
+
+    Ok(())
 }

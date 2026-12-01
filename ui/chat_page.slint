@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { AppConfigManager } from "config.slint";
+
+export component ChatPage inherits Rectangle {
+    // 输入框中的文本，Rust 端可以直接读写
+    in-out property <string> message;
+    // 用户按下发送按钮时触发（回车只换行）
+    callback send_message(string);
+
+    function send_current_message() {
+        if (root.message != "") {
+            root.send_message(root.message);
+            root.message = "";
+        }
+    }
+
+    VerticalLayout {
+        padding: 10px;
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        // 输入框
+        Rectangle {
+            border-color: input.has-focus ? blue : grey;
+            border-radius: 10px;
+            border-width: 2px;
+
+            animate border-color {
+                duration: 150ms;
+                easing: ease-in-out;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                padding: 20px;
+
+                Rectangle {
+                    clip: true;
+                    horizontal-stretch: 1;
+                    min-height: 64px;
+
+                    // TextInput 没有 placeholder 属性，用 Text 叠在下面模拟
+                    Text {
+                        x: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height;
+                        text: (root.message == "" && input.preedit-text == "") ? "输入消息…" : "";
+                        font-size: AppConfigManager.config.font-size;
+                        color: #9AA5B1;
+                        accessible-role: none;
+                    }
+
+                    input := TextInput {
+                        private property <length> padding-x: 4px;
+                        private property <length> scroll-offset-y: 0;
+
+                        x: padding-x;
+                        y: scroll-offset-y;
+                        width: parent.width - 2 * padding-x;
+                        height: max(parent.height, self.preferred-height);
+
+                        text <=> root.message;
+                        font-size: AppConfigManager.config.font-size;
+                        color: #1F2933;
+                        wrap: word-wrap;
+                        // 多行模式下回车插入换行，不会触发 accepted
+                        single-line: false;
+
+                        // 清空文本后回到顶部
+                        changed text => {
+                            if (self.text == "") {
+                                scroll-offset-y = 0;
+                            }
+                        }
+
+                        // TextInput 不会自动滚动，需要根据光标位置调整 y
+                        cursor-position-changed(position) => {
+                            if (position.y + self.y < 0) {
+                                scroll-offset-y = min(0px, max(parent.height - self.height, -position.y));
+                            } else if (position.y + self.y > parent.height - 20px) {
+                                scroll-offset-y = min(0px, max(parent.height - self.height, parent.height - position.y - 20px));
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    background: tch-area.pressed ? darkblue : (tch-area.has-hover ? lightblue : blue);
+                    border-radius: 10px;
+                    cross-axis-self-alignment: end;
+
+                    VerticalLayout {
+                        padding: 10px;
+
+                        Image {
+                            source: @image-url("assets/send.svg");
+                        }
+                    }
+
+                    tch-area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.send_current_message();
+                        }
+                    }
+
+                    animate background {
+                        duration: 200ms;
+                        easing: spring(0.5);
+                    }
+                }
+            }
+        }
+    }
+}

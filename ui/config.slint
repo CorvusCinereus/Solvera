@@ -3,6 +3,12 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-fn main() {
-    tauri_build::build()
+export struct AppConfig {
+    font-size: length
+}
+
+export global AppConfigManager {
+    in-out property <AppConfig> config: {
+        font-size: 16px
+    };
 }

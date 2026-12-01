@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { ChatPage } from "chat_page.slint";
+import { CharacterPage } from "character_page.slint";
+
+export component AppWindow inherits Window {
+    title: "Solvera";
+    preferred-height: 600px;
+    preferred-width: 800px;
+
+    property <bool> show_character_panel: true;
+    property <bool> is_dragging: false;
+    property <length> character_page_width: 300px;
+
+    HorizontalLayout {
+        padding-bottom: root.safe-area-insets.bottom;
+        padding-left: root.safe-area-insets.left;
+        padding-right: root.safe-area-insets.right;
+        padding-top: root.safe-area-insets.top;
+        padding: 10px;
+
+        character_page := CharacterPage {
+            width: show_character_panel ? character_page_width : 70px;
+            background: #F7F9FC;
+            show <=> show_character_panel;
+
+            root_height: root.height;
+            root_width: root.width;
+
+            animate width {
+                duration: is_dragging ? 0ms : 100ms;
+                easing: spring(0.6);
+            }
+        }
+
+        // 面板之间的拖动条
+        if show_character_panel: Rectangle {
+            width: 10px;
+            background: tch-area.has-hover ? grey : white;
+
+            property <length> drag_start_pointer_x;
+            property <length> drag_start_width;
+
+            tch-area := TouchArea {
+                width: 10px;
+                mouse-cursor: MouseCursor.ew-resize;
+
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) {
+                        is_dragging = true;
+                        drag_start_pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
+                        drag_start_width = character_page_width;
+                    } else if (event.kind == PointerEventKind.move && is_dragging) {
+                        // 用不随布局移动的绝对指针位置计算，避免拖动条跟着面板走导致抖动
+                        let pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
+                        character_page_width = clamp(drag_start_width + (pointer_x - drag_start_pointer_x), 300px, root.width / 3);
+                    } else if (event.kind == PointerEventKind.up) {
+                        is_dragging = false;
+                    }
+                }
+            }
+
+            animate background {
+                duration: 150ms;
+                easing: spring(0.6);
+            }
+        }
+
+        Rectangle {
+            background: white;
+
+            VerticalLayout {
+                padding: 20px;
+
+                ChatPage {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}

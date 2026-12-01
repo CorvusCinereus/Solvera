@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- 背景圆角矩形（类似输入框旁边的按钮） -->
-  <rect x="0" y="0" width="64" height="64" rx="20" fill="#007AFF"/>
-
-  <!-- 纸飞机图标（白色，居中缩放） -->
-  <g transform="translate(14, 14) scale(1.5)">
-    <path d="M3.4 20.4l17.45-7.48a1 1 0 000-1.84L3.4 3.6a1 1 0 00-1.36 1.15L4 12l-1.96 7.25a1 1 0 001.36 1.15z" fill="#FFFFFF"/>
-  </g>
-</svg>

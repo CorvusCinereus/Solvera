@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { SettingPage } from "setting_page.slint";
+import { AppConfigManager } from "config.slint";
+
+export component CharacterPage inherits Rectangle {
+    in-out property <bool> show;
+    in property <length> root_width;
+    in property <length> root_height;
+
+    VerticalLayout {
+        padding: 5px;
+        padding-bottom: 15px;
+
+        Image {
+            vertical-alignment: ImageVerticalAlignment.top;
+            source: @image-url("assets/test_character.svg");
+
+            TouchArea {
+                clicked => {
+                    show = !show;
+                }
+            }
+        }
+
+        // TODO: 会话管理
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        if show : Rectangle {
+            background: tch-area.pressed ? gray : (tch-area.has-hover ? lightgray : white);
+            border-radius: 20px;
+            height: 50px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                padding: 15px;
+
+                Text {
+                    text: "设置";
+                    font-size: AppConfigManager.config.font-size;
+                    color: black;
+                    horizontal-alignment: center;
+                }
+
+                Image {
+                    source: @image-url("assets/setting.svg");
+                    image-fit: contain;
+                    height: 20px;
+                }
+            }
+
+            tch-area := TouchArea {
+                clicked => {
+                    setting_page.show();
+                }
+            }
+        }
+    }
+
+    setting_page := SettingPage {
+        width: root_width / 4 * 3;
+        height: root_height / 4 * 3;
+        x: root_width / 8;
+        y: root_height / 8;
+    }
+}
