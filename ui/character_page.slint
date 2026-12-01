@@ -34,7 +34,7 @@ export component CharacterPage inherits Rectangle {
         if show : Rectangle {
             background: tch-area.pressed ? gray : (tch-area.has-hover ? lightgray : white);
             border-radius: 20px;
-            height: 50px;
+            height: 34px + AppConfigManager.config.font-size;
 
             HorizontalLayout {
                 spacing: 10px;
@@ -50,7 +50,7 @@ export component CharacterPage inherits Rectangle {
                 Image {
                     source: @image-url("assets/setting.svg");
                     image-fit: contain;
-                    height: 20px;
+                    height: 4px + AppConfigManager.config.font-size;
                 }
             }
 

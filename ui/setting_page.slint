@@ -13,7 +13,7 @@ component Tab inherits Rectangle {
 
     background: (id == current_id) ? #E9F0FF : transparent;
     border-radius: 10px;
-    height: 40px;
+    height: 24px + AppConfigManager.config.font-size;
 
     Text {
         text: text;
@@ -34,6 +34,73 @@ component Tab inherits Rectangle {
     }
 }
 
+component BaseConfig inherits HorizontalLayout {
+    spacing: 20px;
+    padding: 5px;
+
+    Text {
+        text: "字体大小";
+        font-size: AppConfigManager.config.font-size;
+        color: black;
+        vertical-alignment: TextVerticalAlignment.center;
+    }
+
+    Rectangle {
+        border-radius: 5px;
+        border-width: 2px;
+        border-color: darkgray;
+        height: AppConfigManager.config.font-size + 24px;
+        width: 3 * AppConfigManager.config.font-size + 60px;
+
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+
+            Text {
+                text: "\{AppConfigManager.config.font-size / 1px}";
+                font-size: AppConfigManager.config.font-size;
+                color: black;
+            }
+
+            Rectangle {
+                background: tch-area1.pressed ? lightgray : transparent;
+                width: AppConfigManager.config.font-size + 10px;
+                border-radius: 5px;
+
+                Text {
+                    text: "-";
+                    font-size: AppConfigManager.config.font-size;
+                    color: black;
+                }
+
+                tch-area1 := TouchArea {
+                    clicked => {
+                        AppConfigManager.config.font-size -= 1px;
+                    }
+                }
+            }
+
+            Rectangle {
+                background: tch-area2.pressed ? lightgray : transparent;
+                width: AppConfigManager.config.font-size + 10px;
+                border-radius: 5px;
+
+                Text {
+                    text: "+";
+                    font-size: AppConfigManager.config.font-size;
+                    color: black;
+                }
+
+                tch-area2 := TouchArea {
+                    clicked => {
+                        AppConfigManager.config.font-size += 1px;
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component SettingPage inherits PopupWindow {
     close-policy: close-on-click-outside;
 
@@ -51,7 +118,7 @@ export component SettingPage inherits PopupWindow {
                 background: #F7F9FC;
                 border-top-left-radius: 20px;
                 border-top-right-radius: 20px;
-                height: 40px;
+                height: 24px + AppConfigManager.config.font-size;
 
                 Text {
                     text: "设置";
@@ -89,10 +156,12 @@ export component SettingPage inherits PopupWindow {
                     horizontal-stretch: 4;
                     border-bottom-right-radius: 20px;
 
-                    VerticalLayout {
-                        padding: 15px;
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 15px;
 
-                        ScrollView {}
+                            if (current_id == 0) : BaseConfig {}
+                        }
                     }
                 }
             }
