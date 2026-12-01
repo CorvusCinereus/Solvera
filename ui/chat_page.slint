@@ -4,12 +4,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { AppConfigManager } from "config.slint";
+import { ListView } from "std-widgets.slint";
 
 export component ChatPage inherits Rectangle {
-    // 输入框中的文本，Rust 端可以直接读写
-    in-out property <string> message;
+    // 输入框中的文本
+    property <string> message;
     // 用户按下发送按钮时触发（回车只换行）
     callback send_message(string);
+
+    // 对话历史
+    in-out property <[{ role: string, content: string }]> histories: [
+        { role: "user", content: "你好，帮我解释一下 Rust 的所有权。" },
+        {
+            role: "assistant",
+            content: "所有权是 Rust 最核心的概念之一：每个值都有一个所有者，同一时间只能有一个所有者，所有者离开作用域时值会被自动释放。这套规则让 Rust 在编译期就能保证内存安全，而不需要垃圾回收。",
+        },
+        { role: "user", content: "那借用呢？" },
+        { role: "assistant", content: "借用允许你临时使用一个值而不获取所有权。" },
+    ];
 
     function send_current_message() {
         if (root.message != "") {
@@ -23,6 +35,34 @@ export component ChatPage inherits Rectangle {
 
         Rectangle {
             vertical-stretch: 1;
+
+            ListView {
+                for data in histories: Rectangle {
+                    // 行高跟着气泡走，底部留出消息之间的间距
+                    height: bubble.height + 8px;
+
+                    bubble := Rectangle {
+                        // 用户消息靠右，助手消息靠左；左右留白避开滚动条
+                        x: data.role == "user" ? parent.width - self.width - 10px : 10px;
+                        // 宽度随内容自适应，但不超过列表宽度的 70%
+                        width: min(parent.width * 0.7, bubble-text.preferred-width + 24px);
+                        // 高度按文字换行后的实际高度计算
+                        height: bubble-text.preferred-height + 20px;
+                        border-radius: 12px;
+                        background: data.role == "user" ? #4C7DF0 : #EDF1F7;
+
+                        bubble-text := Text {
+                            x: 12px;
+                            y: 10px;
+                            width: parent.width - 24px;
+                            text: data.content;
+                            wrap: word-wrap;
+                            color: data.role == "user" ? white : #1F2933;
+                            font-size: AppConfigManager.config.font-size;
+                        }
+                    }
+                }
+            }
         }
 
         // 输入框

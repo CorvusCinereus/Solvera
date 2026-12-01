@@ -34,66 +34,70 @@ component Tab inherits Rectangle {
     }
 }
 
-component BaseConfig inherits HorizontalLayout {
-    spacing: 20px;
-    padding: 5px;
+component BaseConfig inherits VerticalLayout {
+    padding: 15px;
 
-    Text {
-        text: "字体大小";
-        font-size: AppConfigManager.config.font-size;
-        color: black;
-        vertical-alignment: TextVerticalAlignment.center;
-    }
+    HorizontalLayout {
+        spacing: 20px;
+        padding: 5px;
 
-    Rectangle {
-        border-radius: 5px;
-        border-width: 2px;
-        border-color: darkgray;
-        height: AppConfigManager.config.font-size + 24px;
-        width: 3 * AppConfigManager.config.font-size + 60px;
+        Text {
+            text: "字体大小";
+            font-size: AppConfigManager.config.font-size;
+            color: black;
+            vertical-alignment: TextVerticalAlignment.center;
+        }
 
-        HorizontalLayout {
-            padding: 10px;
-            spacing: 10px;
+        Rectangle {
+            border-radius: 5px;
+            border-width: 2px;
+            border-color: darkgray;
+            height: AppConfigManager.config.font-size + 24px;
+            width: 3 * AppConfigManager.config.font-size + 60px;
 
-            Text {
-                text: "\{AppConfigManager.config.font-size / 1px}";
-                font-size: AppConfigManager.config.font-size;
-                color: black;
-            }
-
-            Rectangle {
-                background: tch-area1.pressed ? lightgray : transparent;
-                width: AppConfigManager.config.font-size + 10px;
-                border-radius: 5px;
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 10px;
 
                 Text {
-                    text: "-";
+                    text: "\{AppConfigManager.config.font-size / 1px}";
                     font-size: AppConfigManager.config.font-size;
                     color: black;
                 }
 
-                tch-area1 := TouchArea {
-                    clicked => {
-                        AppConfigManager.config.font-size -= 1px;
+                Rectangle {
+                    background: tch-area1.pressed ? lightgray : transparent;
+                    width: AppConfigManager.config.font-size + 10px;
+                    border-radius: 5px;
+
+                    Text {
+                        text: "-";
+                        font-size: AppConfigManager.config.font-size;
+                        color: black;
+                    }
+
+                    tch-area1 := TouchArea {
+                        clicked => {
+                            AppConfigManager.config.font-size -= 1px;
+                        }
                     }
                 }
-            }
 
-            Rectangle {
-                background: tch-area2.pressed ? lightgray : transparent;
-                width: AppConfigManager.config.font-size + 10px;
-                border-radius: 5px;
+                Rectangle {
+                    background: tch-area2.pressed ? lightgray : transparent;
+                    width: AppConfigManager.config.font-size + 10px;
+                    border-radius: 5px;
 
-                Text {
-                    text: "+";
-                    font-size: AppConfigManager.config.font-size;
-                    color: black;
-                }
+                    Text {
+                        text: "+";
+                        font-size: AppConfigManager.config.font-size;
+                        color: black;
+                    }
 
-                tch-area2 := TouchArea {
-                    clicked => {
-                        AppConfigManager.config.font-size += 1px;
+                    tch-area2 := TouchArea {
+                        clicked => {
+                            AppConfigManager.config.font-size += 1px;
+                        }
                     }
                 }
             }
@@ -157,11 +161,7 @@ export component SettingPage inherits PopupWindow {
                     border-bottom-right-radius: 20px;
 
                     ScrollView {
-                        VerticalLayout {
-                            padding: 15px;
-
-                            if (current_id == 0) : BaseConfig {}
-                        }
+                        if (current_id == 0) : BaseConfig {}
                     }
                 }
             }
