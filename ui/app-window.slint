@@ -5,6 +5,47 @@
 
 import { ChatPage } from "chat_page.slint";
 import { CharacterPage } from "character_page.slint";
+import { AppConfigManager } from "config.slint";
+
+export global MessageBoxManager {
+    in-out property <string> type: "information";
+    in-out property <string> content: "";
+}
+
+component MessageBox inherits PopupWindow {
+    in property <string> type: MessageBoxManager.type;
+    in property <string> content: MessageBoxManager.content;
+    close-policy: close-on-click-outside;
+
+    Rectangle {
+        background: white;
+        border-radius: 20px;
+        drop-shadow-blur: 15px;
+        drop-shadow-color: black;
+        drop-shadow-offset-y: 5px;
+
+        VerticalLayout {
+            padding: 20px;
+
+            Image {
+                source: type == "warning" ? @image-url("assets/warning.svg") : (type == "information" ? @image-url("assets/information.svg") : @image-url("assets/error.svg"));
+                height: AppConfigManager.config.font-size;
+            }
+
+            Rectangle {
+                border-bottom-left-radius: 20px;
+                border-bottom-right-radius: 20px;
+                vertical-stretch: 1;
+
+                Text {
+                    text: content;
+                    color: black;
+                    font-size: AppConfigManager.config.font-size;
+                }
+            }
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "Solvera";
@@ -14,6 +55,14 @@ export component AppWindow inherits Window {
     property <bool> show_character_panel: true;
     property <bool> is_dragging: false;
     property <length> character_page_width: 300px;
+
+    callback send_message(string);
+
+    public function show_message(type: string, content: string) {
+        MessageBoxManager.content = content;
+        MessageBoxManager.type = type;
+        message_box.show();
+    }
 
     HorizontalLayout {
         padding-bottom: root.safe-area-insets.bottom;
@@ -77,8 +126,17 @@ export component AppWindow inherits Window {
 
                 ChatPage {
                     horizontal-stretch: 1;
+
+                    send_message (message) => {
+                        root.send_message(message);
+                    }
                 }
             }
         }
+    }
+
+    message_box := MessageBox {
+        x: (root.width - message_box.preferred-width) / 2;
+        y: (root.height - message_box.preferred-height) / 2;
     }
 }
