@@ -13,21 +13,32 @@ export component ChatPage inherits Rectangle {
     callback send_message(string);
 
     // 对话历史
-    in-out property <[{ role: string, content: string }]> histories: [
-        { role: "user", content: "你好，帮我解释一下 Rust 的所有权。" },
-        {
-            role: "assistant",
-            content: "所有权是 Rust 最核心的概念之一：每个值都有一个所有者，同一时间只能有一个所有者，所有者离开作用域时值会被自动释放。这套规则让 Rust 在编译期就能保证内存安全，而不需要垃圾回收。",
-        },
-        { role: "user", content: "那借用呢？" },
-        { role: "assistant", content: "借用允许你临时使用一个值而不获取所有权。" },
-    ];
+    in-out property <[{ role: string, content: string }]> histories: [];
 
     function send_current_message() {
         if (root.message != "") {
             root.send_message(root.message);
+
+            chat_list.auto_scroll = true;
             root.message = "";
         }
+    }
+
+    // 监听histories
+    private property <int> history-count: histories.length;
+
+    function scroll_to_bottom() {
+        if (chat_list.auto_scroll && root.histories.length > 0) {
+            chat_list.ensure-row-visible(root.histories.length - 1, ScrollBehavior.instant);
+        }
+    }
+
+    changed history-count => {
+        root.scroll_to_bottom();
+    }
+
+    changed histories => {
+        root.scroll_to_bottom();
     }
 
     VerticalLayout {
@@ -36,7 +47,14 @@ export component ChatPage inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
 
-            ListView {
+            chat_list := ListView {
+                property <bool> auto_scroll: true;
+
+                scrolled => {
+                    // 距底部 50px 以内视为跟随最新消息；往上翻得更多就暂停自动滚动
+                    self.auto-scroll = self.content-y <= self.height - self.content-height + 50px;
+                }
+
                 for data in histories: Rectangle {
                     // 行高跟着气泡走，底部留出消息之间的间距
                     height: bubble.height + 8px;
