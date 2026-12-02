@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { ChatPage } from "chat_page.slint";
+import { ChatPage, ChatHistory } from "chat_page.slint";
 import { CharacterPage } from "character_page.slint";
 import { AppConfigManager } from "config.slint";
 
@@ -55,6 +55,10 @@ export component AppWindow inherits Window {
     property <bool> show_character_panel: true;
     property <bool> is_dragging: false;
     property <length> character_page_width: 300px;
+
+    in-out property <[ChatHistory]> histories;
+    in-out property <bool> busy: false;
+    in-out property <int> stream-tick: 0;
 
     callback send_message(string);
 
@@ -126,8 +130,11 @@ export component AppWindow inherits Window {
 
                 ChatPage {
                     horizontal-stretch: 1;
+                    histories: histories;
+                    busy: root.busy;
+                    stream-tick: root.stream-tick;
 
-                    send_message (message) => {
+                    send_message(message) => {
                         root.send_message(message);
                     }
                 }

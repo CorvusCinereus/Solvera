@@ -9,6 +9,7 @@ use solvera::Solvera;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Solvera::new()?;
+    Solvera::bind_events(app.clone());
     app.run()?;
 
     Ok(())

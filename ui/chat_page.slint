@@ -6,6 +6,34 @@
 import { AppConfigManager } from "config.slint";
 import { ListView } from "std-widgets.slint";
 
+export struct ChatHistory { seq: int, role: string, content: string, streaming: bool }
+
+component LoadingSpinner inherits Rectangle {
+    in property <bool> active: true;
+
+    width: 18px;
+    height: 18px;
+
+    private property <angle> rotation: 0deg;
+
+    spinner := Image {
+        width: parent.width;
+        height: parent.height;
+        source: @image-url("assets/loading.svg");
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-rotation: root.rotation;
+    }
+
+    // 由 Slint 驱动静态 SVG 旋转，避免依赖浏览器/渲染器对 SVG 动画的支持。
+    Timer {
+        interval: 16ms;
+        running: root.active && root.visible;
+        triggered => {
+            root.rotation += 8deg;
+        }
+    }
+}
+
 export component ChatPage inherits Rectangle {
     // 输入框中的文本
     property <string> message;
@@ -13,13 +41,21 @@ export component ChatPage inherits Rectangle {
     callback send_message(string);
 
     // 对话历史
-    in-out property <[{ role: string, content: string }]> histories: [];
+    in-out property <[ChatHistory]> histories: [];
+    // 正在等待/接收服务端回答
+    in property <bool> busy: false;
+    // 每收到一个增量就加一，用来跟随最新内容滚动
+    in property <int> stream-tick: 0;
+
+    // 是否跟随最新内容滚动；用户向上翻阅后暂停，回到底部时恢复
+    private property <bool> follow-bottom: true;
 
     function send_current_message() {
-        if (root.message != "") {
+        if (!root.busy && root.message != "") {
             root.send_message(root.message);
 
-            chat_list.auto_scroll = true;
+            root.follow-bottom = true;
+            root.request_scroll_to_bottom();
             root.message = "";
         }
     }
@@ -27,18 +63,38 @@ export component ChatPage inherits Rectangle {
     // 监听histories
     private property <int> history-count: histories.length;
 
+    // 延迟到本轮布局完成后再滚动，确保新气泡的高度已经算好
+    function request_scroll_to_bottom() {
+        if (root.follow-bottom) {
+            scroll_timer.running = true;
+        }
+    }
+
     function scroll_to_bottom() {
-        if (chat_list.auto_scroll && root.histories.length > 0) {
+        if (root.follow-bottom && root.histories.length > 0) {
             chat_list.ensure-row-visible(root.histories.length - 1, ScrollBehavior.instant);
         }
     }
 
     changed history-count => {
-        root.scroll_to_bottom();
+        root.request_scroll_to_bottom();
     }
 
     changed histories => {
-        root.scroll_to_bottom();
+        root.request_scroll_to_bottom();
+    }
+
+    changed stream-tick => {
+        root.request_scroll_to_bottom();
+    }
+
+    scroll_timer := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.scroll_to_bottom();
+        }
     }
 
     VerticalLayout {
@@ -48,11 +104,9 @@ export component ChatPage inherits Rectangle {
             vertical-stretch: 1;
 
             chat_list := ListView {
-                property <bool> auto_scroll: true;
-
                 scrolled => {
                     // 距底部 50px 以内视为跟随最新消息；往上翻得更多就暂停自动滚动
-                    self.auto-scroll = self.content-y <= self.height - self.content-height + 50px;
+                    root.follow-bottom = self.content-y <= self.height - self.content-height + 50px;
                 }
 
                 for data in histories: Rectangle {
@@ -60,16 +114,20 @@ export component ChatPage inherits Rectangle {
                     height: bubble.height + 8px;
 
                     bubble := Rectangle {
+                        // 首段内容到达前显示加载动画，而不是黑色光标
+                        property <bool> waiting: data.streaming && data.content == "";
+
                         // 用户消息靠右，助手消息靠左；左右留白避开滚动条
                         x: data.role == "user" ? parent.width - self.width - 10px : 10px;
-                        // 宽度随内容自适应，但不超过列表宽度的 70%
-                        width: min(parent.width * 0.7, bubble-text.preferred-width + 24px);
-                        // 高度按文字换行后的实际高度计算
-                        height: bubble-text.preferred-height + 20px;
+                        // 宽度随内容自适应，但不超过列表宽度的 70%；等待时留出转圈的位置
+                        width: self.waiting ? 56px : min(parent.width * 0.7, bubble-text.preferred-width + 24px);
+                        // 高度按文字换行后的实际高度计算，等待时至少容纳加载动画
+                        height: max(bubble-text.preferred-height, self.waiting ? 20px : 0px) + 20px;
                         border-radius: 12px;
                         background: data.role == "user" ? #4C7DF0 : #EDF1F7;
 
                         bubble-text := Text {
+                            visible: !bubble.waiting;
                             x: 12px;
                             y: 10px;
                             width: parent.width - 24px;
@@ -77,6 +135,13 @@ export component ChatPage inherits Rectangle {
                             wrap: word-wrap;
                             color: data.role == "user" ? white : #1F2933;
                             font-size: AppConfigManager.config.font-size;
+                        }
+
+                        LoadingSpinner {
+                            visible: bubble.waiting;
+                            active: bubble.waiting;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
                 }
@@ -149,7 +214,7 @@ export component ChatPage inherits Rectangle {
                 }
 
                 Rectangle {
-                    background: tch-area.pressed ? darkblue : (tch-area.has-hover ? lightblue : blue);
+                    background: root.busy ? #C9D3E3 : (tch-area.pressed ? darkblue : (tch-area.has-hover ? lightblue : blue));
                     border-radius: 10px;
                     cross-axis-self-alignment: end;
 
@@ -162,6 +227,7 @@ export component ChatPage inherits Rectangle {
                     }
 
                     tch-area := TouchArea {
+                        enabled: !root.busy;
                         mouse-cursor: pointer;
                         clicked => {
                             root.send_current_message();

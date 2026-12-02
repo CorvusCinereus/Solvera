@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <!-- 背景圆环 -->
+  <circle cx="12" cy="12" r="9" stroke="#D7E0EC" stroke-width="2.5"/>
+  <!-- 高亮圆弧，由 Slint 驱动旋转 -->
+  <path d="M12 3a9 9 0 1 1-8.1 5.1" stroke="#4C7DF0" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
