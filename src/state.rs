@@ -3,43 +3,22 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-#[derive(Default)]
-pub struct ServerConfig {
-    pub url: String,
-    #[allow(dead_code)]
-    pub user_id: String,
-    #[allow(dead_code)]
-    pub token_id: String,
-    pub token: String,
+/// The persona and conversation currently shown in the chat page.
+///
+/// The values mirror the local configuration so a run started from the UI can
+/// keep using the same conversation even when the user edits settings while the
+/// request is in flight.
+#[derive(Debug, Clone, Default)]
+pub struct ChatTarget {
+    pub persona_id: Option<String>,
+    pub conversation_id: Option<String>,
 }
 
-#[allow(dead_code)]
-#[derive(Default)]
-pub struct AppConfig {
-    font_size: f32,
-}
-
-#[allow(dead_code)]
-#[derive(Default)]
-pub struct Session {
-    session_id: String,
-    title: String,
-}
-
-pub struct AppState {
-    pub server: ServerConfig,
-    #[allow(dead_code)]
-    pub app: AppConfig,
-    #[allow(dead_code)]
-    pub sessions: Vec<Session>,
-}
-
-impl AppState {
-    pub fn new() -> Self {
+impl ChatTarget {
+    pub fn new(persona_id: Option<String>, conversation_id: Option<String>) -> Self {
         Self {
-            server: ServerConfig::default(),
-            app: AppConfig::default(),
-            sessions: vec![Session::default()],
+            persona_id,
+            conversation_id,
         }
     }
 }

@@ -5,7 +5,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicI32, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -16,11 +16,10 @@ use slint::{ComponentHandle, Model, SharedString};
 use tokio::time::sleep;
 
 use crate::{
-    AppWindow, ChatHistory, Solvera,
-    api::{
-        ApiClient, ApiError, ConversationPurpose, ConversationSession, Run, RunEventKind,
-        RunRequest,
-    },
+    AppWindow, ChatHistory, SessionStore, Solvera,
+    api::{ApiClient, ApiError, ConversationPurpose, Run, RunEventKind, RunRequest},
+    config::{ConfigStore, now_seconds},
+    state::ChatTarget,
 };
 
 /// The kinds of turn the UI can eventually send.
@@ -47,7 +46,7 @@ impl ChatMode {
     }
 }
 
-static NEXT_MESSAGE_SEQ: AtomicI32 = AtomicI32::new(1);
+static NEXT_MESSAGE_SEQ: AtomicI32 = AtomicI32::new(-1);
 static NEXT_REQUEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 impl Solvera {
@@ -91,10 +90,9 @@ impl Solvera {
             return;
         }
 
-        let Some(histories) = self.histories.borrow().clone() else {
-            self.busy.store(false, Ordering::Release);
-            return;
-        };
+        // Use the model currently attached to the UI: session loading replaces
+        // it, so keeping a cached ModelRc would append to a detached list.
+        let histories = self.ui.get_histories();
 
         let user_seq = next_message_seq();
         let assistant_seq = next_message_seq();
@@ -115,14 +113,26 @@ impl Solvera {
 
         self.ui.set_busy(true);
 
-        let client = self.client.clone();
-        let session = self.session.clone();
+        let client = self.api();
+        let target = self.target_snapshot();
+        let target_store = Arc::clone(&self.target);
+        let store = Arc::clone(&self.store);
         let ui = self.ui.as_weak();
         let busy = Arc::clone(&self.busy);
         let title = conversation_title(&text);
 
         self.runtime.spawn(async move {
-            let result = run_text_turn(&client, &session, &text, &title, assistant_seq, &ui).await;
+            let result = run_text_turn(
+                &client,
+                target,
+                &text,
+                &title,
+                assistant_seq,
+                &ui,
+                &target_store,
+                &store,
+            )
+            .await;
 
             let final_ui = ui.clone();
             let _ = final_ui.upgrade_in_event_loop(move |ui| {
@@ -135,22 +145,67 @@ impl Solvera {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_text_turn(
     client: &ApiClient,
-    session: &ConversationSession,
+    mut target: ChatTarget,
     text: &str,
     title: &str,
     message_seq: i32,
     ui: &slint::Weak<AppWindow>,
+    target_store: &Arc<Mutex<ChatTarget>>,
+    store: &Arc<Mutex<ConfigStore>>,
 ) -> Result<Run, ApiError> {
-    let context = session
-        .ensure(client, ConversationPurpose::Companion, None, title)
-        .await?;
+    if target.persona_id.is_none() {
+        let personas: Vec<_> = client
+            .personas()
+            .await?
+            .into_iter()
+            .filter(|persona| {
+                !crate::config::is_builtin_preset(&persona.name, &persona.core, persona.revision)
+            })
+            .collect();
+        let persona = personas.first().ok_or_else(|| {
+            ApiError::Protocol("当前账号没有可用角色，请先在设置中创建角色。".into())
+        })?;
+
+        let cached = persona.to_cached(now_seconds());
+        target.persona_id = Some(persona.id.clone());
+
+        if let Ok(store) = store.lock() {
+            let _ = store.upsert_persona(&cached);
+            let _ = store.set_active_persona(Some(&persona.id));
+        }
+
+        *target_store.lock().unwrap() = target.clone();
+    }
+
+    if target.conversation_id.is_none() {
+        let persona_id = target
+            .persona_id
+            .clone()
+            .ok_or_else(|| ApiError::Protocol("缺少角色，无法创建会话".into()))?;
+
+        let conversation = client
+            .create_conversation(&persona_id, ConversationPurpose::Companion, None, title)
+            .await?;
+
+        target.conversation_id = Some(conversation.id.clone());
+
+        if let Ok(store) = store.lock() {
+            let _ = store.set_active_conversation(target.conversation_id.as_deref());
+        }
+
+        *target_store.lock().unwrap() = target.clone();
+    }
+
+    let conversation_id = target
+        .conversation_id
+        .clone()
+        .ok_or_else(|| ApiError::Protocol("缺少会话，无法发送消息".into()))?;
 
     let request = RunRequest::text(next_request_id(), text);
-    let run = client
-        .create_run(&context.conversation_id, &request)
-        .await?;
+    let run = client.create_run(&conversation_id, &request).await?;
     let run_id = run.id.clone();
 
     match stream_run(client, &run_id, message_seq, ui).await {
@@ -307,6 +362,9 @@ fn apply_turn_result(ui: &AppWindow, message_seq: i32, result: Result<Run, ApiEr
             ui.invoke_show_message(SharedString::from("error"), SharedString::from(message));
         }
     }
+
+    // Reload the canonical history and session list after every finished turn.
+    ui.global::<SessionStore>().invoke_refresh_sessions();
 }
 
 fn patch_message(ui: &AppWindow, message_seq: i32, patch: impl FnOnce(&mut ChatHistory)) {
@@ -324,7 +382,7 @@ fn patch_message(ui: &AppWindow, message_seq: i32, patch: impl FnOnce(&mut ChatH
 }
 
 fn next_message_seq() -> i32 {
-    NEXT_MESSAGE_SEQ.fetch_add(1, Ordering::Relaxed)
+    NEXT_MESSAGE_SEQ.fetch_sub(1, Ordering::Relaxed)
 }
 
 fn next_request_id() -> String {

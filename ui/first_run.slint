@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { AppConfigManager } from "config.slint";
+import { FirstRunStore } from "store.slint";
+import { Button, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+
+component FieldLabel inherits Text {
+    font-size: max(10px, AppConfigManager.config.font-size - 1px);
+    color: #47525F;
+}
+
+component FieldHint inherits Text {
+    font-size: max(10px, AppConfigManager.config.font-size - 2px);
+    color: #7A8694;
+    wrap: word-wrap;
+}
+
+// A full-window modal card. A PopupWindow is a separate OS window whose
+// position is controlled by the window manager, so an in-window overlay keeps
+// the first-run form centered over the application.
+export component FirstRunDialog inherits Rectangle {
+    width: 100%;
+    height: 100%;
+
+    // Dim and absorb clicks on the rest of the window.
+    TouchArea { }
+
+    Rectangle {
+        background: #1F29335C;
+    }
+
+    card := Rectangle {
+        width: min(560px, parent.width - 40px);
+        height: min(600px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        background: white;
+        border-radius: 20px;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #7A8694;
+        drop-shadow-offset-y: 6px;
+
+        ScrollView {
+            VerticalLayout {
+                padding: 24px;
+                spacing: 8px;
+
+                Text {
+                    text: "创建你的第一个角色";
+                    font-size: AppConfigManager.config.font-size + 6px;
+                    font-weight: 600;
+                    color: #1F2933;
+                }
+
+                FieldHint {
+                    text: "Solvera 需要连接账号并创建至少一个角色后才能开始对话。角色名称和设定会保存在本地配置中。";
+                }
+
+                FieldHint {
+                    text: "令牌请填写 create-user 输出中的 token 字段，不是 token_id。";
+                }
+
+                FieldLabel {
+                    text: "服务器地址";
+                }
+
+                LineEdit {
+                    text <=> FirstRunStore.server-url;
+                    placeholder-text: "http://127.0.0.1:8000";
+                }
+
+                FieldLabel {
+                    text: "用户令牌";
+                }
+
+                LineEdit {
+                    text <=> FirstRunStore.token;
+                    placeholder-text: "create-user 输出中的 token（不是 token_id）";
+                    input-type: password;
+                }
+
+                FieldLabel {
+                    text: "角色名称";
+                }
+
+                LineEdit {
+                    text <=> FirstRunStore.name;
+                    placeholder-text: "例如：小助手";
+                }
+
+                FieldLabel {
+                    text: "角色设定";
+                }
+
+                TextEdit {
+                    text <=> FirstRunStore.core;
+                    placeholder-text: "描述角色的性格、说话方式和背景设定";
+                    wrap: word-wrap;
+                    height: 110px;
+                }
+
+                Text {
+                    text: FirstRunStore.error;
+                    visible: FirstRunStore.error != "";
+                    color: #C62828;
+                    font-size: max(10px, AppConfigManager.config.font-size - 2px);
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Button {
+                        text: FirstRunStore.busy ? "正在创建…" : "创建角色";
+                        enabled: !FirstRunStore.busy && FirstRunStore.token != "" && FirstRunStore.name != "" && FirstRunStore.server-url != "";
+                        clicked => {
+                            FirstRunStore.submit(FirstRunStore.server-url, FirstRunStore.token, FirstRunStore.name, FirstRunStore.core);
+                        }
+                    }
+
+                    Button {
+                        text: "稍后设置";
+                        enabled: !FirstRunStore.busy;
+                        clicked => {
+                            FirstRunStore.skip();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

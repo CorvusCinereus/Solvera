@@ -85,6 +85,10 @@ impl std::fmt::Display for ApiError {
         match self {
             Self::Http(error) => write!(formatter, "网络请求失败: {error}"),
             Self::Json(error) => write!(formatter, "响应解析失败: {error}"),
+            Self::Status { status: 401, .. } => write!(
+                formatter,
+                "用户令牌无效或已被撤销（401）。请填写 create-user 输出中的 token 字段，而不是 token_id；如果令牌已丢失，请重新执行 create-user <用户名> 签发。"
+            ),
             Self::Status {
                 status,
                 code,
@@ -137,7 +141,7 @@ impl ApiClient {
         Self {
             http: Client::new(),
             base_url: normalize_base_url(base_url.as_ref()),
-            token: token.into(),
+            token: normalize_token(token.into()),
         }
     }
 
@@ -152,7 +156,7 @@ impl ApiClient {
     /// Reserved for a settings screen that changes the endpoint at runtime.
     pub fn set_credentials(&mut self, base_url: impl AsRef<str>, token: impl Into<String>) {
         self.base_url = normalize_base_url(base_url.as_ref());
-        self.token = token.into();
+        self.token = normalize_token(token.into());
     }
 
     fn url(&self, path: &str) -> String {
@@ -287,6 +291,27 @@ impl ApiClient {
         self.get_json("/personas").await
     }
 
+    pub async fn create_persona(&self, name: &str, core: &str) -> Result<Persona, ApiError> {
+        let body = PersonaWrite { name, core };
+        self.post_json("/personas", &body).await
+    }
+
+    pub async fn update_persona(
+        &self,
+        persona_id: &str,
+        name: &str,
+        core: &str,
+        expected_revision: i64,
+    ) -> Result<Persona, ApiError> {
+        let body = PersonaEdit {
+            name,
+            core,
+            expected_revision,
+        };
+        self.patch_json(&format!("/personas/{persona_id}"), &body)
+            .await
+    }
+
     pub async fn bindings(&self) -> Result<Vec<Value>, ApiError> {
         self.get_json("/bindings").await
     }
@@ -325,7 +350,7 @@ impl ApiClient {
         conversation_id: &str,
         after: i64,
         limit: u32,
-    ) -> Result<Vec<Value>, ApiError> {
+    ) -> Result<Vec<Message>, ApiError> {
         self.get_query(
             &format!("/conversations/{conversation_id}/messages"),
             &[("after", after.to_string()), ("limit", limit.to_string())],
@@ -422,6 +447,29 @@ impl ApiClient {
     }
 }
 
+/// Accept what users actually paste: surrounding whitespace, quotes, or a
+/// complete `Authorization: Bearer ...` value. The bare token is what the
+/// server expects, so a pasted header would otherwise turn into
+/// `Bearer Bearer ...` and fail with 401.
+fn normalize_token(raw: String) -> String {
+    fn strip_fillers(value: &str) -> String {
+        value
+            .trim()
+            .trim_matches(|character: char| {
+                character.is_whitespace() || character == '"' || character == '\''
+            })
+            .trim()
+            .to_string()
+    }
+
+    let token = strip_fillers(&raw);
+
+    match token.get(..7) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("bearer ") => strip_fillers(&token[7..]),
+        _ => token,
+    }
+}
+
 fn normalize_base_url(raw: &str) -> String {
     let raw = raw.trim();
     let with_scheme = if raw.starts_with("http://") || raw.starts_with("https://") {
@@ -457,7 +505,35 @@ pub struct Persona {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub core: String,
+    #[serde(default)]
     pub revision: i64,
+}
+
+impl Persona {
+    pub(crate) fn to_cached(&self, created: f64) -> crate::config::StoredPersona {
+        crate::config::StoredPersona {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            core: self.core.clone(),
+            revision: self.revision,
+            created,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Message {
+    #[serde(default)]
+    pub seq: i64,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub created: f64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -504,6 +580,19 @@ struct CreateConversation<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     project_id: Option<&'a str>,
     title: &'a str,
+}
+
+#[derive(Serialize)]
+struct PersonaWrite<'a> {
+    name: &'a str,
+    core: &'a str,
+}
+
+#[derive(Serialize)]
+struct PersonaEdit<'a> {
+    name: &'a str,
+    core: &'a str,
+    expected_revision: i64,
 }
 
 /// Request body for `POST /conversations/{id}/runs`.
@@ -748,7 +837,18 @@ impl ConversationSession {
         let persona_id = match inner.persona_id.clone() {
             Some(persona_id) => persona_id,
             None => {
-                let personas = client.personas().await?;
+                let personas: Vec<_> = client
+                    .personas()
+                    .await?
+                    .into_iter()
+                    .filter(|persona| {
+                        !crate::config::is_builtin_preset(
+                            &persona.name,
+                            &persona.core,
+                            persona.revision,
+                        )
+                    })
+                    .collect();
                 let persona_id = personas
                     .first()
                     .map(|persona| persona.id.clone())
@@ -792,5 +892,32 @@ impl ConversationSession {
 
     pub async fn set_persona(&self, persona_id: Option<String>) {
         self.inner.lock().await.persona_id = persona_id;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_pasted_tokens() {
+        assert_eq!(normalize_token("  abc123  ".into()), "abc123");
+        assert_eq!(normalize_token("Bearer abc123".into()), "abc123");
+        assert_eq!(normalize_token("bearer   abc123 ".into()), "abc123");
+        assert_eq!(normalize_token("\"abc123\"".into()), "abc123");
+        assert_eq!(normalize_token("'Bearer \"abc123\"'".into()), "abc123");
+    }
+
+    #[test]
+    fn unauthorized_error_explains_token_fields() {
+        let error = ApiError::Status {
+            status: 401,
+            code: "unauthorized".into(),
+            message: "unauthorized".into(),
+        };
+        let message = error.to_string();
+
+        assert!(message.contains("401"));
+        assert!(message.contains("token_id"));
     }
 }

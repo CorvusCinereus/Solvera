@@ -4,40 +4,63 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
-    cell::RefCell,
+    cell::Cell,
     rc::Rc,
-    sync::{Arc, atomic::AtomicBool},
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
-    api::{ApiClient, ConversationSession},
-    state::AppState,
+    api::ApiClient,
+    config::{ConfigStore, StoredPersona},
+    state::ChatTarget,
 };
 
 slint::include_modules!();
 
 pub struct Solvera {
     ui: AppWindow,
-    client: ApiClient,
-
     runtime: tokio::runtime::Runtime,
 
-    #[allow(dead_code)]
-    state: RefCell<AppState>,
-    histories: RefCell<Option<ModelRc<ChatHistory>>>,
+    /// Local SQLite configuration in the OS application-data directory.
+    store: Arc<Mutex<ConfigStore>>,
+    /// Swapped when the user saves a new endpoint/token.
+    client: Arc<Mutex<ApiClient>>,
+    /// Persona and conversation currently used by the chat page.
+    target: Arc<Mutex<ChatTarget>>,
+    /// Cache mirroring the server's persona list.
+    personas: Arc<Mutex<Vec<StoredPersona>>>,
+    /// Cache mirroring the current persona's conversations.
+    sessions: Arc<Mutex<Vec<SessionItem>>>,
 
-    /// The conversation/persona shared by every chat mode.
-    session: ConversationSession,
     /// True while a run is streaming, so a second send cannot queue up.
     busy: Arc<AtomicBool>,
+    /// Set when this launch has no usable account/character yet.
+    first_run: Cell<bool>,
 }
 
 impl Solvera {
     pub fn new() -> Result<Rc<Self>, Box<dyn std::error::Error>> {
-        let state = AppState::new();
-        let client = ApiClient::new(state.server.url.clone(), state.server.token.clone());
+        let store = ConfigStore::open()?;
+        let settings = store.load_settings()?;
+        let personas: Vec<StoredPersona> = store
+            .list_personas()?
+            .into_iter()
+            .filter(|persona| !persona.is_builtin_preset())
+            .collect();
+        let first_run = store.needs_first_run(&settings)?;
+        let config_path = store.path().display().to_string();
+
+        let client = ApiClient::new(&settings.server_url, &settings.server_token);
+        let target = ChatTarget::new(
+            settings
+                .active_persona_id
+                .clone()
+                .filter(|id| personas.iter().any(|persona| &persona.id == id))
+                .or_else(|| personas.first().map(|persona| persona.id.clone())),
+            settings.active_conversation_id.clone(),
+        );
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -45,32 +68,71 @@ impl Solvera {
             .enable_all()
             .build()?;
 
-        Ok(Rc::new(Solvera {
-            ui: AppWindow::new()?,
-            client,
+        let ui = AppWindow::new()?;
 
+        {
+            let mut config = ui.global::<AppConfigManager>().get_config();
+            config.font_size = settings.font_size;
+            ui.global::<AppConfigManager>().set_config(config);
+        }
+
+        {
+            let server = ui.global::<ServerStore>();
+            server.set_url(SharedString::from(settings.server_url.clone()));
+            server.set_token(SharedString::from(settings.server_token.clone()));
+            server.set_config_path(SharedString::from(config_path));
+            server.set_status(SharedString::from(if first_run {
+                "尚未连接"
+            } else {
+                "等待连接"
+            }));
+        }
+
+        {
+            let first_run_store = ui.global::<FirstRunStore>();
+            first_run_store.set_server_url(SharedString::from(settings.server_url.clone()));
+            first_run_store.set_token(SharedString::from(settings.server_token.clone()));
+        }
+
+        let app = Rc::new(Solvera {
+            ui,
             runtime,
-
-            state: RefCell::new(state),
-            histories: RefCell::new(None),
-
-            session: ConversationSession::default(),
+            store: Arc::new(Mutex::new(store)),
+            client: Arc::new(Mutex::new(client)),
+            target: Arc::new(Mutex::new(target)),
+            personas: Arc::new(Mutex::new(personas)),
+            sessions: Arc::new(Mutex::new(Vec::new())),
             busy: Arc::new(AtomicBool::new(false)),
-        }))
+            first_run: Cell::new(first_run),
+        });
+
+        Ok(app)
     }
 
     pub fn run(&self) -> Result<(), Box<dyn std::error::Error>> {
+        self.ui.show()?;
+
+        if self.first_run.get() {
+            self.ui.global::<FirstRunStore>().set_visible(true);
+        }
+
         self.ui.run()?;
         Ok(())
     }
 
     #[inline]
     pub fn bind_events(this: Rc<Self>) {
-        let histories = ModelRc::new(VecModel::from(vec![]));
-        this.ui.set_histories(histories.clone());
-        *this.histories.borrow_mut() = Some(histories);
+        this.ui.set_histories(ModelRc::new(VecModel::from(vec![])));
 
-        Self::bind_send_message(this);
+        this.apply_cached_personas();
+        Self::bind_send_message(this.clone());
+        Self::bind_session_callbacks(this.clone());
+        Self::bind_settings_callbacks(this.clone());
+        Self::bind_first_run_callbacks(this.clone());
+
+        if !this.first_run.get() {
+            Self::bootstrap(&this);
+        }
     }
 
     #[inline]
@@ -83,8 +145,90 @@ impl Solvera {
             }
         });
     }
+
+    /// Render the locally cached persona list before the first network round-trip.
+    fn apply_cached_personas(&self) {
+        let personas = self.personas.lock().unwrap().clone();
+        let active_id = self
+            .target
+            .lock()
+            .unwrap()
+            .persona_id
+            .clone()
+            .or_else(|| personas.first().map(|persona| persona.id.clone()));
+
+        let active = personas
+            .iter()
+            .find(|persona| Some(&persona.id) == active_id.as_ref());
+
+        let name = active
+            .map(|persona| persona.name.clone())
+            .unwrap_or_default();
+        let persona_items: Vec<PersonaItem> = personas
+            .iter()
+            .map(|persona| PersonaItem {
+                id: SharedString::from(persona.id.clone()),
+                name: SharedString::from(persona.name.clone()),
+                active: Some(&persona.id) == active_id.as_ref(),
+            })
+            .collect();
+
+        let store = self.ui.global::<PersonaStore>();
+        store.set_personas(ModelRc::new(VecModel::from(persona_items)));
+        store.set_active_id(SharedString::from(active_id.clone().unwrap_or_default()));
+
+        if let Some(persona) = active {
+            store.set_edit_id(SharedString::from(persona.id.clone()));
+            store.set_edit_name(SharedString::from(persona.name.clone()));
+            store.set_edit_core(SharedString::from(persona.core.clone()));
+            store.set_edit_revision(persona.revision as i32);
+        }
+
+        self.ui
+            .global::<SessionStore>()
+            .set_persona_name(SharedString::from(name));
+    }
+
+    pub(crate) fn api(&self) -> ApiClient {
+        self.client.lock().unwrap().clone()
+    }
+
+    pub(crate) fn replace_client(&self, client: ApiClient) {
+        *self.client.lock().unwrap() = client;
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        self.busy.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub(crate) fn target_snapshot(&self) -> ChatTarget {
+        self.target.lock().unwrap().clone()
+    }
+
+    pub(crate) fn set_target(&self, persona_id: Option<String>, conversation_id: Option<String>) {
+        *self.target.lock().unwrap() = ChatTarget::new(persona_id, conversation_id);
+    }
+
+    pub(crate) fn show_message(&self, kind: &str, message: impl Into<String>) {
+        self.ui
+            .invoke_show_message(SharedString::from(kind), SharedString::from(message.into()));
+    }
+
+    pub(crate) fn set_histories(&self, rows: Vec<ChatHistory>) {
+        self.ui.set_histories(ModelRc::new(VecModel::from(rows)));
+        self.ui
+            .set_stream_tick(self.ui.get_stream_tick().wrapping_add(1));
+    }
+
+    pub(crate) fn clear_histories(&self) {
+        self.set_histories(Vec::new());
+    }
 }
 
 pub mod api;
 pub mod chat;
+mod config;
+mod first_run;
+pub mod session;
+mod settings;
 mod state;

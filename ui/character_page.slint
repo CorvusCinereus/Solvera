@@ -3,13 +3,103 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { SettingPage } from "setting_page.slint";
 import { AppConfigManager } from "config.slint";
+import { SessionItem, SessionStore, SettingsStore } from "store.slint";
+import { ListView } from "std-widgets.slint";
+
+component IconButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: touch.has-hover ? #DDE4EE : transparent;
+
+    Text {
+        text: root.label;
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component SessionRow inherits Rectangle {
+    in property <SessionItem> item;
+
+    height: 40px + AppConfigManager.config.font-size;
+    border-radius: 10px;
+    background: item.active ? #E9F0FF : (row-touch.has-hover ? #EEF2F7 : transparent);
+
+    // Declared before the content so the delete button stays on top.
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            SessionStore.select-session(item.id);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 5px;
+        spacing: 4px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+
+            Text {
+                text: item.title;
+                font-size: AppConfigManager.config.font-size;
+                color: item.active ? #24477F : #1F2933;
+                overflow: elide;
+            }
+
+            Text {
+                text: item.subtitle;
+                visible: item.subtitle != "";
+                font-size: max(10px, AppConfigManager.config.font-size - 4px);
+                color: #7A8694;
+                overflow: elide;
+            }
+        }
+
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: delete-touch.has-hover ? #D5DEEA : transparent;
+
+            Text {
+                text: "×";
+                font-size: AppConfigManager.config.font-size;
+                color: #798493;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            delete-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    SessionStore.delete-session(item.id);
+                }
+            }
+        }
+    }
+
+    animate background { duration: 120ms; }
+}
 
 export component CharacterPage inherits Rectangle {
     in-out property <bool> show;
-    in property <length> root_width;
-    in property <length> root_height;
 
     VerticalLayout {
         padding: 5px;
@@ -26,12 +116,76 @@ export component CharacterPage inherits Rectangle {
             }
         }
 
-        // TODO: 会话管理
-        Rectangle {
+        if show: Rectangle {
             vertical-stretch: 1;
+
+            VerticalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 2px;
+
+                    Text {
+                        text: "会话";
+                        font-size: AppConfigManager.config.font-size;
+                        font-weight: 600;
+                        color: #1F2933;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+
+                    IconButton {
+                        label: "⟳";
+                        clicked => {
+                            SessionStore.refresh-sessions();
+                        }
+                    }
+
+                    IconButton {
+                        label: "+";
+                        clicked => {
+                            SessionStore.new-session();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 4px;
+
+                    Text {
+                        text: SessionStore.persona-name;
+                        visible: SessionStore.persona-name != "";
+                        font-size: max(10px, AppConfigManager.config.font-size - 3px);
+                        color: #7A8694;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+
+                    ListView {
+                        for session in SessionStore.sessions: SessionRow {
+                            item: session;
+                        }
+                    }
+
+                    if SessionStore.sessions.length == 0: Text {
+                        text: SessionStore.loading ? "正在读取会话…" : "还没有会话";
+                        font-size: AppConfigManager.config.font-size;
+                        color: #9AA5B1;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
         }
 
-        if show : Rectangle {
+        if show: Rectangle {
             background: tch-area.pressed ? gray : (tch-area.has-hover ? lightgray : white);
             border-radius: 20px;
             height: 34px + AppConfigManager.config.font-size;
@@ -56,16 +210,9 @@ export component CharacterPage inherits Rectangle {
 
             tch-area := TouchArea {
                 clicked => {
-                    setting_page.show();
+                    SettingsStore.visible = true;
                 }
             }
         }
-    }
-
-    setting_page := SettingPage {
-        width: root_width / 4 * 3;
-        height: root_height / 4 * 3;
-        x: root_width / 8;
-        y: root_height / 8;
     }
 }

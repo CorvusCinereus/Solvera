@@ -6,6 +6,22 @@
 import { ChatPage, ChatHistory } from "chat_page.slint";
 import { CharacterPage } from "character_page.slint";
 import { AppConfigManager } from "config.slint";
+import { FirstRunStore, SettingsStore } from "store.slint";
+import { FirstRunDialog } from "first_run.slint";
+import { SettingPage } from "setting_page.slint";
+import { Palette } from "std-widgets.slint";
+
+// Re-exported so the Rust side can address the globals and their structs.
+export { AppConfig, AppConfigManager } from "config.slint";
+export {
+    SessionItem,
+    PersonaItem,
+    SessionStore,
+    PersonaStore,
+    ServerStore,
+    SettingsStore,
+    FirstRunStore,
+} from "store.slint";
 
 export global MessageBoxManager {
     in-out property <string> type: "information";
@@ -52,6 +68,12 @@ export component AppWindow inherits Window {
     preferred-height: 600px;
     preferred-width: 800px;
 
+    // The app uses light backgrounds everywhere, so keep the standard widgets
+    // on the matching palette even when the desktop prefers a dark theme.
+    init => {
+        Palette.color-scheme = ColorScheme.light;
+    }
+
     property <bool> show_character_panel: true;
     property <bool> is_dragging: false;
     property <length> character_page_width: 300px;
@@ -79,9 +101,6 @@ export component AppWindow inherits Window {
             width: show_character_panel ? character_page_width : 70px;
             background: #F7F9FC;
             show <=> show_character_panel;
-
-            root_height: root.height;
-            root_width: root.width;
 
             animate width {
                 duration: is_dragging ? 0ms : 100ms;
@@ -145,5 +164,11 @@ export component AppWindow inherits Window {
     message_box := MessageBox {
         x: (root.width - message_box.preferred-width) / 2;
         y: (root.height - message_box.preferred-height) / 2;
+    }
+
+    if SettingsStore.visible: SettingPage { }
+
+    first_run_dialog := FirstRunDialog {
+        visible: FirstRunStore.visible;
     }
 }

@@ -3,8 +3,20 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { ListView, ScrollView } from "std-widgets.slint";
 import { AppConfigManager } from "config.slint";
+import {
+    PersonaItem,
+    PersonaStore,
+    ServerStore,
+    SettingsStore,
+} from "store.slint";
+import {
+    Button,
+    LineEdit,
+    ListView,
+    ScrollView,
+    TextEdit,
+} from "std-widgets.slint";
 
 component Tab inherits Rectangle {
     in property <string> text;
@@ -34,8 +46,25 @@ component Tab inherits Rectangle {
     }
 }
 
+component SectionTitle inherits Text {
+    font-size: AppConfigManager.config.font-size + 2px;
+    font-weight: 600;
+    color: #1F2933;
+}
+
+component Hint inherits Text {
+    font-size: max(10px, AppConfigManager.config.font-size - 2px);
+    color: #7A8694;
+    wrap: word-wrap;
+}
+
 component BaseConfig inherits VerticalLayout {
-    padding: 15px;
+    padding: 18px;
+    spacing: 14px;
+
+    SectionTitle {
+        text: "基础设置";
+    }
 
     HorizontalLayout {
         spacing: 20px;
@@ -78,7 +107,7 @@ component BaseConfig inherits VerticalLayout {
 
                     tch-area1 := TouchArea {
                         clicked => {
-                            AppConfigManager.config.font-size -= 1px;
+                            AppConfigManager.config.font-size = clamp(AppConfigManager.config.font-size - 1px, 12px, 32px);
                         }
                     }
                 }
@@ -96,39 +125,322 @@ component BaseConfig inherits VerticalLayout {
 
                     tch-area2 := TouchArea {
                         clicked => {
-                            AppConfigManager.config.font-size += 1px;
+                            AppConfigManager.config.font-size = clamp(AppConfigManager.config.font-size + 1px, 12px, 32px);
                         }
                     }
                 }
             }
         }
     }
+
+    Hint {
+        text: "字体大小会立即应用到聊天、按钮和设置窗口，并保存在本地配置中。";
+    }
+
+    Button {
+        text: "保存字体设置";
+        clicked => {
+            AppConfigManager.save-font-size(AppConfigManager.config.font-size);
+        }
+    }
 }
 
-export component SettingPage inherits PopupWindow {
-    close-policy: close-on-click-outside;
+component PersonaRow inherits Rectangle {
+    in property <PersonaItem> item;
 
-    property <int> current_id: 0;
+    height: 36px + AppConfigManager.config.font-size;
+    border-radius: 9px;
+    background: item.active ? #E9F0FF : (row-touch.has-hover ? #EEF2F7 : transparent);
+
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            PersonaStore.select-persona(item.id);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+
+        Text {
+            text: item.name;
+            font-size: AppConfigManager.config.font-size;
+            color: item.active ? #24477F : #1F2933;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if item.active: Text {
+            text: "当前";
+            font-size: max(10px, AppConfigManager.config.font-size - 3px);
+            color: #4C7DF0;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component CharacterConfig inherits VerticalLayout {
+    padding: 18px;
+    spacing: 10px;
+
+    SectionTitle {
+        text: "角色";
+    }
+
+    Hint {
+        text: "角色保存在 Solvera 服务端。这里可以切换当前角色，或修改名称与设定。";
+    }
 
     Rectangle {
+        height: 128px;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: #E1E6EE;
+        background: white;
+
+        ListView {
+            for persona in PersonaStore.personas: PersonaRow {
+                item: persona;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            text: "刷新角色";
+            clicked => {
+                PersonaStore.refresh-personas();
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    Text {
+        text: "角色名称";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    LineEdit {
+        text <=> PersonaStore.edit-name;
+        placeholder-text: "角色名称";
+        enabled: PersonaStore.edit-id != "";
+    }
+
+    Text {
+        text: "角色设定";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    TextEdit {
+        text <=> PersonaStore.edit-core;
+        placeholder-text: "描述角色的性格、说话方式和背景设定";
+        wrap: word-wrap;
+        height: 150px;
+        enabled: PersonaStore.edit-id != "";
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            text: PersonaStore.busy ? "保存中…" : "保存角色";
+            enabled: !PersonaStore.busy && PersonaStore.edit-id != "";
+            clicked => {
+                PersonaStore.save-persona(PersonaStore.edit-id, PersonaStore.edit-name, PersonaStore.edit-core, PersonaStore.edit-revision);
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: #E5E9F0;
+    }
+
+    Text {
+        text: "新建角色";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    LineEdit {
+        text <=> PersonaStore.new-name;
+        placeholder-text: "新角色名称";
+    }
+
+    TextEdit {
+        text <=> PersonaStore.new-core;
+        wrap: word-wrap;
+        height: 96px;
+    }
+
+    Button {
+        text: PersonaStore.busy ? "创建中…" : "创建角色";
+        enabled: !PersonaStore.busy && PersonaStore.new-name != "";
+        clicked => {
+            PersonaStore.create-persona(PersonaStore.new-name, PersonaStore.new-core);
+        }
+    }
+}
+
+component ServerConfig inherits VerticalLayout {
+    padding: 18px;
+    spacing: 10px;
+
+    SectionTitle {
+        text: "服务器";
+    }
+
+    Hint {
+        text: "Solvera 桌面端通过同一个 HTTP 端口访问聊天、记忆、图片和语音接口。";
+    }
+
+    Hint {
+        text: "用户令牌填 create-user 输出中的 token 字段（不是 token_id），令牌原文只显示一次。";
+    }
+
+    Text {
+        text: "服务器地址";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    LineEdit {
+        text <=> ServerStore.url;
+        placeholder-text: "http://127.0.0.1:8000";
+    }
+
+    Text {
+        text: "用户令牌";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    LineEdit {
+        text <=> ServerStore.token;
+        placeholder-text: "create-user 输出中的 token（不是 token_id）";
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Button {
+            text: ServerStore.busy ? "连接中…" : "保存并连接";
+            enabled: !ServerStore.busy;
+            clicked => {
+                ServerStore.save(ServerStore.url, ServerStore.token);
+            }
+        }
+
+        Button {
+            text: "测试连接";
+            enabled: !ServerStore.busy;
+            clicked => {
+                ServerStore.test(ServerStore.url, ServerStore.token);
+            }
+        }
+    }
+
+    Text {
+        text: "状态：\{ServerStore.status}";
+        font-size: AppConfigManager.config.font-size;
+        color: ServerStore.status == "已连接" ? #2E7D32 : #47525F;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: ServerStore.version == "" ? "" : "服务端版本：\{ServerStore.version}";
+        visible: ServerStore.version != "";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    Hint {
+        text: "本地配置：\{ServerStore.config-path}";
+    }
+}
+
+export component SettingPage inherits Rectangle {
+    width: 100%;
+    height: 100%;
+
+    in-out property <int> current_id: 0;
+
+    // Clicking the dim area closes the overlay.
+    TouchArea {
+        clicked => {
+            SettingsStore.visible = false;
+        }
+    }
+
+    Rectangle {
+        background: #1F29335C;
+    }
+
+    card := Rectangle {
+        width: min(880px, parent.width - 40px);
+        height: min(660px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
         background: white;
         border-radius: 20px;
         drop-shadow-blur: 15px;
-        drop-shadow-color: black;
+        drop-shadow-color: #7A8694;
         drop-shadow-offset-y: 5px;
+
+        // Absorb clicks so they do not reach the dim backdrop.
+        TouchArea { }
 
         VerticalLayout {
             Rectangle {
                 background: #F7F9FC;
                 border-top-left-radius: 20px;
                 border-top-right-radius: 20px;
-                height: 24px + AppConfigManager.config.font-size;
+                height: 34px + AppConfigManager.config.font-size;
 
-                Text {
-                    text: "设置";
-                    color: black;
-                    font-size: AppConfigManager.config.font-size;
-                    vertical-alignment: TextVerticalAlignment.center;
+                HorizontalLayout {
+                    padding-left: 15px;
+                    padding-right: 8px;
+
+                    Text {
+                        text: "设置";
+                        color: black;
+                        font-size: AppConfigManager.config.font-size;
+                        vertical-alignment: TextVerticalAlignment.center;
+                        horizontal-stretch: 1;
+                    }
+
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 7px;
+                        background: close-touch.has-hover ? #E3E8F0 : transparent;
+                        cross-axis-self-alignment: center;
+
+                        Text {
+                            text: "×";
+                            font-size: AppConfigManager.config.font-size;
+                            color: #47525F;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        close-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                SettingsStore.visible = false;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -144,10 +456,7 @@ export component SettingPage inherits PopupWindow {
                         padding: 15px;
 
                         ListView {
-                            for tab in [
-                                {id: 0, text: "基础"},
-                                {id: 1, text: "模型"}
-                            ] : Tab {
+                            for tab in [{ id: 0, text: "基础" }, { id: 1, text: "角色" }, { id: 2, text: "服务器" }]: Tab {
                                 id: tab.id;
                                 text: tab.text;
                                 current_id <=> current_id;
@@ -161,7 +470,9 @@ export component SettingPage inherits PopupWindow {
                     border-bottom-right-radius: 20px;
 
                     ScrollView {
-                        if (current_id == 0) : BaseConfig {}
+                        if (current_id == 0): BaseConfig { }
+                        if (current_id == 2): ServerConfig { }
+                        if (current_id == 1): CharacterConfig { }
                     }
                 }
             }

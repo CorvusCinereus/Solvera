@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+export struct SessionItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    active: bool,
+}
+
+export struct PersonaItem {
+    id: string,
+    name: string,
+    active: bool,
+}
+
+// Session list rendered by the character panel.
+export global SessionStore {
+    in-out property <[SessionItem]> sessions: [];
+    in-out property <string> persona-name: "";
+    in-out property <string> current-title: "";
+    in property <bool> loading: false;
+
+    callback new-session();
+    callback select-session(string);
+    callback delete-session(string);
+    callback refresh-sessions();
+}
+
+// Persona list and the fields shown in the settings character tab.
+export global PersonaStore {
+    in-out property <[PersonaItem]> personas: [];
+    in-out property <string> active-id: "";
+    in-out property <string> edit-id: "";
+    in-out property <string> edit-name: "";
+    in-out property <string> edit-core: "";
+    in-out property <int> edit-revision: 0;
+    in-out property <string> new-name: "";
+    in-out property <string> new-core: "你是一个乐于助人的角色。";
+    in property <bool> busy: false;
+
+    callback select-persona(string);
+    callback save-persona(string, string, string, int);
+    callback create-persona(string, string);
+    callback refresh-personas();
+}
+
+// Remote endpoint shown and edited in the settings server tab.
+export global ServerStore {
+    in-out property <string> url: "";
+    in-out property <string> token: "";
+    in property <string> status: "尚未连接";
+    in property <string> version: "";
+    in property <string> config-path: "";
+    in property <bool> busy: false;
+
+    callback save(string, string);
+    callback test(string, string);
+}
+
+// Show/hide the in-window settings overlay.
+export global SettingsStore {
+    in-out property <bool> visible: false;
+}
+
+// First-run dialog that creates the initial persona.
+export global FirstRunStore {
+    in-out property <bool> visible: false;
+    in-out property <string> server-url: "http://127.0.0.1:8000";
+    in-out property <string> token: "";
+    in-out property <string> name: "";
+    in-out property <string> core: "你是一个温柔、善于倾听的陪伴型角色。";
+    in property <bool> busy: false;
+    in property <string> error: "";
+
+    callback submit(string, string, string, string);
+    callback skip();
+}

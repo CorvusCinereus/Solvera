@@ -3,12 +3,11 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-export struct AppConfig {
-    font-size: length
-}
+export struct AppConfig {font-size: length}
 
 export global AppConfigManager {
-    in-out property <AppConfig> config: {
-        font-size: 16px
-    };
+    in-out property <AppConfig> config: { font-size: 16px };
+
+    // Persist the font size to the local SQLite configuration.
+    callback save-font-size(length);
 }
