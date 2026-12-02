@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { StyledButton } from "button.slint";
 import { AppConfigManager } from "config.slint";
 import {
     PersonaItem,
@@ -11,7 +12,6 @@ import {
     SettingsStore,
 } from "store.slint";
 import {
-    Button,
     LineEdit,
     ListView,
     ScrollView,
@@ -137,7 +137,7 @@ component BaseConfig inherits VerticalLayout {
         text: "字体大小会立即应用到聊天、按钮和设置窗口，并保存在本地配置中。";
     }
 
-    Button {
+    StyledButton {
         text: "保存字体设置";
         clicked => {
             AppConfigManager.save-font-size(AppConfigManager.config.font-size);
@@ -210,7 +210,7 @@ component CharacterConfig inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
 
-        Button {
+        StyledButton {
             text: "刷新角色";
             clicked => {
                 PersonaStore.refresh-personas();
@@ -251,7 +251,7 @@ component CharacterConfig inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
 
-        Button {
+        StyledButton {
             text: PersonaStore.busy ? "保存中…" : "保存角色";
             enabled: !PersonaStore.busy && PersonaStore.edit-id != "";
             clicked => {
@@ -282,7 +282,7 @@ component CharacterConfig inherits VerticalLayout {
         height: 96px;
     }
 
-    Button {
+    StyledButton {
         text: PersonaStore.busy ? "创建中…" : "创建角色";
         enabled: !PersonaStore.busy && PersonaStore.new-name != "";
         clicked => {
@@ -332,7 +332,7 @@ component ServerConfig inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
 
-        Button {
+        StyledButton {
             text: ServerStore.busy ? "连接中…" : "保存并连接";
             enabled: !ServerStore.busy;
             clicked => {
@@ -340,7 +340,7 @@ component ServerConfig inherits VerticalLayout {
             }
         }
 
-        Button {
+        StyledButton {
             text: "测试连接";
             enabled: !ServerStore.busy;
             clicked => {

@@ -3,9 +3,10 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { StyledButton } from "button.slint";
 import { AppConfigManager } from "config.slint";
 import { FirstRunStore } from "store.slint";
-import { Button, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 
 component FieldLabel inherits Text {
     font-size: max(10px, AppConfigManager.config.font-size - 1px);
@@ -114,7 +115,7 @@ export component FirstRunDialog inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
 
-                    Button {
+                    StyledButton {
                         text: FirstRunStore.busy ? "正在创建…" : "创建角色";
                         enabled: !FirstRunStore.busy && FirstRunStore.token != "" && FirstRunStore.name != "" && FirstRunStore.server-url != "";
                         clicked => {
@@ -122,7 +123,7 @@ export component FirstRunDialog inherits Rectangle {
                         }
                     }
 
-                    Button {
+                    StyledButton {
                         text: "稍后设置";
                         enabled: !FirstRunStore.busy;
                         clicked => {
