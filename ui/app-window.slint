@@ -33,6 +33,14 @@ component MessageBox inherits PopupWindow {
     in property <string> content: MessageBoxManager.content;
     close-policy: close-on-click-outside;
 
+    // Keep the box readable without letting long messages take over the window.
+    min-width: 280px;
+    preferred-width: 400px;
+    max-width: 600px;
+    min-height: 160px;
+    preferred-height: 200px;
+    max-height: 480px;
+
     Rectangle {
         background: white;
         border-radius: 20px;
@@ -54,9 +62,12 @@ component MessageBox inherits PopupWindow {
                 vertical-stretch: 1;
 
                 Text {
+                    width: parent.width;
+                    height: parent.height;
                     text: content;
                     color: black;
                     font-size: AppConfigManager.config.font-size;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -162,8 +173,10 @@ export component AppWindow inherits Window {
     }
 
     message_box := MessageBox {
-        x: (root.width - message_box.preferred-width) / 2;
-        y: (root.height - message_box.preferred-height) / 2;
+        x: (root.width - message_box.width) / 2;
+        y: (root.height - message_box.height) / 2;
+        max-width: min(root.width * 0.8, 600px);
+        max-height: min(root.height * 0.8, 480px);
     }
 
     if SettingsStore.visible: SettingPage { }
