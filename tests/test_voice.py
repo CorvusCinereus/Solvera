@@ -4,7 +4,9 @@ import io
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 import wave
 
 import httpx
@@ -12,7 +14,7 @@ import httpx
 from solvera_server.api import create_app
 from solvera_server.client import AgentClient
 from solvera_server.config import Settings
-from solvera_server.voice import inspect_wave
+from solvera_server.voice import VoiceProcess, inspect_wave
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -208,3 +210,20 @@ class VoiceClientTests(unittest.TestCase):
         self.assertTrue(json.loads(requests[3].content)["consent"])
         self.assertEqual(base64.b64decode(json.loads(requests[4].content)["reference_audio"]), wav(seconds=3))
         self.assertTrue(all(r.headers["authorization"] == "Bearer user-token" for r in requests))
+
+
+class VoiceWorkerEnvironmentTests(unittest.TestCase):
+    def test_local_worker_disables_remote_hub_kernels(self):
+        captured = {}
+
+        async def fake_exec(*args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(returncode=None)
+
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as folder, \
+                mock.patch("solvera_server.voice.asyncio.create_subprocess_exec", new=fake_exec):
+            process = VoiceProcess(Settings(data_dir=Path(folder), voice_provider="local"))
+            asyncio.run(process.start())
+            process.process = None
+        self.assertEqual(captured["env"]["USE_HUB_KERNELS"], "NO")
+        self.assertEqual(captured["env"]["TRANSFORMERS_OFFLINE"], "1")

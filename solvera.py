@@ -91,8 +91,10 @@ def _sync_process_env(updates):
             os.environ[key] = str(value)
 
 
-def _settings():
+def _settings(validate=True):
     settings = Settings.from_env()
+    if not validate:
+        return settings
     try:
         settings.validate()
     except ValueError as exc:
@@ -288,6 +290,67 @@ def command_voice_reference(args):
     print(f"授权参考声音已{'启用' if enabled else '关闭'}，配置已写入 {path}；重启服务器后生效。")
 
 
+def _hf_snapshot_download(**kwargs):
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError:
+        raise SystemExit(
+            "缺少 huggingface_hub，无法下载模型权重。\n"
+            "请安装对应可选依赖，例如：python -m pip install huggingface_hub"
+        ) from None
+    try:
+        return snapshot_download(**kwargs)
+    except Exception as exc:
+        repo = kwargs.get("repo_id", "")
+        raise SystemExit(f"下载 {repo} 失败：{type(exc).__name__}: {exc}") from None
+
+
+def download_image_model(settings, revision=None):
+    """Download FLUX weights without loading the pipeline or requiring CUDA."""
+    from solvera_server.image_worker import MODEL_ID
+    if settings.image_model_path:
+        target = Path(settings.image_model_path)
+        if target.exists() and not target.is_dir():
+            raise SystemExit(f"IMAGE_MODEL_PATH 不是目录：{target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        kwargs = {"repo_id": MODEL_ID, "local_dir": str(target)}
+        destination = target
+    else:
+        destination = settings.image_cache_dir or settings.data_dir / ".cache" / "flux"
+        destination.mkdir(parents=True, exist_ok=True)
+        kwargs = {"repo_id": MODEL_ID, "cache_dir": str(destination)}
+    if revision:
+        kwargs["revision"] = revision
+    snapshot = _hf_snapshot_download(**kwargs)
+    return {"status": "downloaded", "repo": MODEL_ID,
+            "destination": str(destination), "snapshot": str(snapshot)}
+
+
+def download_voice_models(settings, model="both", revision=None):
+    """Download voice snapshots into the exact local directories the worker expects."""
+    from solvera_server.voice_worker import ASR_MODEL, TTS_MODEL
+    targets = []
+    if model in ("asr", "both"):
+        targets.append(("asr", ASR_MODEL, settings.voice_asr_path or
+                        settings.data_dir / ".cache" / "voice-models" / "faster-whisper-large-v3-turbo-ct2"))
+    if model in ("tts", "both"):
+        targets.append(("tts", TTS_MODEL, settings.voice_tts_path or
+                        settings.data_dir / ".cache" / "voice-models" / "OmniVoice"))
+    results = []
+    for name, repo, path in targets:
+        target = Path(path)
+        if target.exists() and not target.is_dir():
+            raise SystemExit(f"{name.upper()} 模型路径不是目录：{target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        kwargs = {"repo_id": repo, "local_dir": str(target)}
+        if revision:
+            kwargs["revision"] = revision
+        snapshot = _hf_snapshot_download(**kwargs)
+        results.append({"model": name, "repo": repo,
+                        "destination": str(target), "snapshot": str(snapshot)})
+    return {"status": "downloaded", "models": results}
+
+
 def warm_memory_gate(settings):
     """Download missing BGE files and build the local gate reference cache."""
     from solvera_server.memory_gate import MODEL_NAME, MemoryGate
@@ -301,14 +364,17 @@ def warm_memory_gate(settings):
 
 
 def warm_image_model(settings, *, download=False, timeout=7200):
-    """Download (when allowed) and load the FLUX checkpoint in a worker process."""
+    """Download (when requested) and load the FLUX checkpoint in a worker process."""
     import asyncio
     from dataclasses import replace
     from solvera_server.images import ImageProcess
     from solvera_server.storage import DomainError
     if not 0 < timeout <= 86400:
         raise SystemExit("FLUX 预热超时必须为 1–86400 秒")
-    allow_download = bool(download or settings.image_allow_download)
+    downloaded = bool(download)
+    if download:
+        download_image_model(settings)
+    allow_download = bool(settings.image_allow_download) and not download
 
     async def warm():
         backend = ImageProcess(replace(settings, image_provider="flux", image_allow_download=allow_download))
@@ -321,17 +387,21 @@ def warm_image_model(settings, *, download=False, timeout=7200):
         asyncio.run(warm())
     except (DomainError, TimeoutError) as exc:
         code = exc.code if isinstance(exc, DomainError) else "image_generation_timeout"
-        raise SystemExit(f"FLUX 模型下载/预热失败：{code}") from None
+        prefix = "FLUX 权重已下载，但加载检查失败" if downloaded else "FLUX 模型预热失败"
+        raise SystemExit(f"{prefix}：{code}") from None
     return {"status": "ready", "model": "FLUX.2-klein-4B", "device": settings.image_device,
-            "dtype": settings.image_dtype, "download_allowed": allow_download}
+            "dtype": settings.image_dtype, "downloaded": downloaded, "download_allowed": allow_download}
 
 
-def warm_voice_models(settings, model="both"):
-    """Verify/load local voice snapshots. Voice weights are not downloaded here."""
+def warm_voice_models(settings, model="both", *, download=False):
+    """Optionally download, then verify/load local voice snapshots."""
     import asyncio
     from dataclasses import replace
     from solvera_server.storage import DomainError
     from solvera_server.voice import VoiceProcess
+    downloaded = bool(download)
+    if download:
+        download_voice_models(settings, model)
     names = ("asr", "tts") if model == "both" else (model,)
 
     async def warm():
@@ -346,21 +416,30 @@ def warm_voice_models(settings, model="both"):
         asyncio.run(warm())
     except (DomainError, TimeoutError) as exc:
         code = exc.code if isinstance(exc, DomainError) else "voice_timeout"
-        raise SystemExit(f"语音模型检查/加载失败：{code}") from None
-    return {"status": "ready", "model": model,
-            "note": "语音模型必须已在本机；该命令不会从网络下载权重"}
+        prefix = "语音权重已下载，但加载检查失败" if downloaded else "语音模型检查/加载失败"
+        raise SystemExit(f"{prefix}：{code}") from None
+    return {"status": "ready", "model": model, "downloaded": downloaded,
+            "note": "已完成本地模型检查；运行中的服务不会自动下载权重"}
 
 
 def command_warm_memory_gate(args):
-    _print_json(warm_memory_gate(_settings()))
+    _print_json(warm_memory_gate(_settings(validate=False)))
+
+
+def command_download_image_model(args):
+    _print_json(download_image_model(_settings(validate=False), revision=args.revision))
+
+
+def command_download_voice_models(args):
+    _print_json(download_voice_models(_settings(validate=False), model=args.model, revision=args.revision))
 
 
 def command_warm_image_model(args):
-    _print_json(warm_image_model(_settings(), download=args.download, timeout=args.timeout))
+    _print_json(warm_image_model(_settings(validate=False), download=args.download, timeout=args.timeout))
 
 
 def command_warm_voice_models(args):
-    _print_json(warm_voice_models(_settings(), args.model))
+    _print_json(warm_voice_models(_settings(validate=False), args.model, download=args.download))
 
 
 def command_check(args):
@@ -488,7 +567,7 @@ def command_serve(args):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="solvera.py",
-        description="Solvera 本机管理：账号、角色、图像/语音开关和服务器启动。不带子命令会打开交互式 TUI。",
+        description="Solvera 本机管理：账号、角色、图像/语音开关、模型下载和服务器启动。不带子命令会打开交互式 TUI。",
         epilog=(
             "示例：\n"
             "  python solvera.py                       # 打开交互式 TUI\n"
@@ -497,6 +576,8 @@ def build_parser():
             "  python solvera.py image on --provider flux --device cpu --dtype bf16\n"
             "  python solvera.py voice on --provider local --tts-device cpu\n"
             "  python solvera.py voice reference on\n"
+            "  python solvera.py download-image-model\n"
+            "  python solvera.py download-voice-models --model both\n"
             "  python solvera.py warm-image-model --download\n"
             "  python solvera.py serve --create-user alice"
         ),
@@ -563,12 +644,20 @@ def build_parser():
 
     warm_memory = commands.add_parser("warm-memory-gate", help="下载/预热 BGE 记忆门控模型")
     warm_memory.set_defaults(handler=command_warm_memory_gate)
+    download_image = commands.add_parser("download-image-model", help="只下载 FLUX 权重，不加载模型")
+    download_image.add_argument("--revision", help="Hugging Face revision / 分支")
+    download_image.set_defaults(handler=command_download_image_model)
     warm_image = commands.add_parser("warm-image-model", help="下载并检查 FLUX 图像模型")
     warm_image.add_argument("--download", action="store_true", help="允许从网络下载缺失权重")
     warm_image.add_argument("--timeout", type=float, default=7200, help="最长等待秒数（1–86400）")
     warm_image.set_defaults(handler=command_warm_image_model)
-    warm_voice = commands.add_parser("warm-voice-models", help="检查/加载本地语音模型（不下载权重）")
+    download_voice = commands.add_parser("download-voice-models", help="从 Hugging Face 下载语音模型权重")
+    download_voice.add_argument("--model", choices=("asr", "tts", "both"), default="both")
+    download_voice.add_argument("--revision", help="Hugging Face revision / 分支")
+    download_voice.set_defaults(handler=command_download_voice_models)
+    warm_voice = commands.add_parser("warm-voice-models", help="检查/加载本地语音模型")
     warm_voice.add_argument("--model", choices=("asr", "tts", "both"), default="both")
+    warm_voice.add_argument("--download", action="store_true", help="下载缺失权重后再检查")
     warm_voice.set_defaults(handler=command_warm_voice_models)
 
     serve = commands.add_parser("serve", help="按 .env 配置启动单进程服务器")

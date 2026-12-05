@@ -16,7 +16,7 @@ import httpx
 from solvera_server.api import create_app
 from solvera_server.config import Settings
 from solvera_server.image_worker import FluxPipeline, MODEL_ID, WorkerError
-from solvera_server.images import ImageService
+from solvera_server.images import ImageProcess, ImageService
 from solvera_server.models import MockModel
 from solvera_server.storage import Store
 
@@ -282,3 +282,19 @@ class ImageWorkerTests(unittest.TestCase):
             Store(store.path).recover()
             self.assertEqual(images.get(user,first["id"])["status"],"interrupted")
             self.assertEqual(images.get(user,second["id"])["status"],"queued")
+
+
+class ImageWorkerEnvironmentTests(unittest.TestCase):
+    def test_local_worker_disables_remote_hub_kernels(self):
+        captured = {}
+
+        async def fake_exec(*args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(returncode=None)
+
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as folder, \
+                patch("solvera_server.images.asyncio.create_subprocess_exec", new=fake_exec):
+            process = ImageProcess(Settings(data_dir=Path(folder), image_provider="flux"))
+            asyncio.run(process.start())
+            process.process = None
+        self.assertEqual(captured["env"]["USE_HUB_KERNELS"], "NO")

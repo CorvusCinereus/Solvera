@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 import solvera
-from solvera_server.config import DataLock
+from solvera_server.config import DataLock, Settings
 from solvera_server.storage import Store
 
 
@@ -116,10 +116,33 @@ class ManageCliTests(unittest.TestCase):
 
     def test_model_warm_commands_are_registered(self):
         parser = solvera.build_parser()
-        for argv in (["warm-memory-gate"], ["warm-image-model", "--download"],
-                     ["warm-voice-models", "--model", "asr"]):
+        for argv in (["warm-memory-gate"], ["download-image-model"],
+                     ["download-voice-models", "--model", "asr"],
+                     ["warm-image-model", "--download"],
+                     ["warm-voice-models", "--model", "asr", "--download"]):
             args = parser.parse_args(argv)
             self.assertIsNotNone(args.handler)
+
+    def test_model_downloads_go_to_expected_directories(self):
+        with tempfile.TemporaryDirectory(prefix="manage-test-", dir=ROOT / ".tmp") as tmp:
+            settings = Settings(data_dir=Path(tmp))
+            calls = []
+
+            def fake_download(**kwargs):
+                calls.append(kwargs)
+                return "/fake/snapshot"
+
+            with mock.patch.object(solvera, "_hf_snapshot_download", side_effect=fake_download):
+                image = solvera.download_image_model(settings)
+                voice = solvera.download_voice_models(settings, "both")
+            cache = Path(tmp) / ".cache"
+            self.assertEqual(image["repo"], "black-forest-labs/FLUX.2-klein-4B")
+            self.assertEqual(calls[0]["cache_dir"], str(cache / "flux"))
+            self.assertEqual(calls[1]["repo_id"], "deepdml/faster-whisper-large-v3-turbo-ct2")
+            self.assertEqual(calls[1]["local_dir"], str(cache / "voice-models" / "faster-whisper-large-v3-turbo-ct2"))
+            self.assertEqual(calls[2]["repo_id"], "k2-fsa/OmniVoice")
+            self.assertEqual(calls[2]["local_dir"], str(cache / "voice-models" / "OmniVoice"))
+            self.assertEqual([item["model"] for item in voice["models"]], ["asr", "tts"])
 
     def test_serve_reports_port_in_use(self):
         with tempfile.TemporaryDirectory(prefix="manage-test-", dir=ROOT / ".tmp") as tmp:

@@ -44,6 +44,8 @@ class ImageProcess:
         if settings.image_allow_download:
             args.append("--allow-download")
         env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+        # Avoid optional remote kernel downloads during local model loading.
+        env.setdefault("USE_HUB_KERNELS", "NO")
         for secret in ("LLM_API_KEY", "EMBEDDING_API_KEY", "AGENT_DEVICE_TOKEN", "SOLVERA_USER_TOKEN", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"):
             env.pop(secret, None)
         extra = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}

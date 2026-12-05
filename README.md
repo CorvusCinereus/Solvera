@@ -265,17 +265,31 @@ Linux/macOS 使用：
 # BGE 记忆门控：缺少时下载公共模型并生成本地参考缓存
 .\.venv\Scripts\python.exe solvera.py warm-memory-gate
 
-# FLUX 图像：允许下载缺失权重并实际加载检查；CPU 环境先设置 IMAGE_DEVICE=cpu
+# FLUX 图像：只下载权重，不加载模型，不要求 CUDA 可用
+.\.venv\Scripts\python.exe solvera.py download-image-model
+
+# 下载后实际加载检查；CPU 环境先在 .env 设置 IMAGE_DEVICE=cpu
 .\.venv\Scripts\python.exe solvera.py warm-image-model --download --timeout 7200
 
 # 已有缓存时只检查本地 FLUX，不联网下载
 .\.venv\Scripts\python.exe solvera.py warm-image-model
 
-# 语音模型：验证并加载本机快照；该命令不下载权重
-.\.venv\Scripts\python.exe solvera.py warm-voice-models --model both
+# 语音模型：从 Hugging Face 下载到默认本地快照目录
+.\.venv\Scripts\python.exe solvera.py download-voice-models --model both
+
+# 下载后实际加载检查（也可只用 --download 下载）
+.\.venv\Scripts\python.exe solvera.py warm-voice-models --model both --download
 ```
 
-TUI 的「模型下载/预热」菜单提供同样的入口。语音权重来自本地快照或 `scripts/prepare_voice_models.py` 从归档提取；仓库不会通过该命令从网络自动下载语音模型。模型预热会实际加载大模型，期间可能占用较多内存，耗时也可能很长；建议先停止正在运行的服务。`warm-image-model --download` 只在该次检查中允许下载，下载后的默认缓存可供正式服务器使用。
+TUI 的「模型下载/预热」菜单提供同样的下载和检查入口。默认下载位置：
+
+- FLUX：`IMAGE_CACHE_DIR` 或 `AGENT_DATA_DIR/.cache/flux`；若设置了 `IMAGE_MODEL_PATH`，则直接下载到该目录。
+- 语音 ASR：`VOICE_ASR_MODEL_PATH` 或 `AGENT_DATA_DIR/.cache/voice-models/faster-whisper-large-v3-turbo-ct2`。
+- 语音 TTS：`VOICE_TTS_MODEL_PATH` 或 `AGENT_DATA_DIR/.cache/voice-models/OmniVoice`。
+
+下载使用 `huggingface_hub.snapshot_download`，支持 `HF_TOKEN`（私有/受限仓库或提高限流配额）和 `HF_ENDPOINT`（镜像地址）。如果提示缺少 `huggingface_hub`，先执行 `python -m pip install huggingface_hub`。模型体积较大，FLUX 完整权重约十几 GB，语音模型约数 GB；请确保磁盘空间和网络稳定。模型预热会实际加载大模型，期间可能占用较多内存，耗时也可能很长；建议先停止正在运行的服务。`warm-image-model --download` / `warm-voice-models --download` 会先下载再加载；只想准备权重时使用不带加载的 `download-*` 命令。语音权重也可以继续使用 `scripts/prepare_voice_models.py` 从本地归档提取。
+
+语音/图像 worker 加载本地权重时默认设置 `USE_HUB_KERNELS=NO`，避免 Transformers 在本地模型已完整时仍尝试下载可选的远程 hub kernels。这个环境变量只影响额外的内核加速下载，不影响模型权重或正常推理。
 
 ### 启动服务器与检查配置
 
@@ -765,7 +779,7 @@ VOICE_TIMEOUT_SECONDS=300
 VOICE_REFERENCE_ENABLED=1
 ```
 
-模型路径留空时读取默认缓存。CUDA 环境可将 `VOICE_TTS_DEVICE` 设置为 `cuda`。CPU 首次加载/生成可能很慢，按实际设备调整超时。默认 `VOICE_PROVIDER=disabled`；`mock` 是无需权重的固定中文测试转写和短音调，不是真实语音。模型不会从网络自动下载。
+模型路径留空时读取默认缓存。CUDA 环境可将 `VOICE_TTS_DEVICE` 设置为 `cuda`。CPU 首次加载/生成可能很慢，按实际设备调整超时。默认 `VOICE_PROVIDER=disabled`；`mock` 是无需权重的固定中文测试转写和短音调，不是真实语音。服务运行时不自动下载权重；可用 `solvera.py download-voice-models` 显式下载，或按上述归档流程准备。
 
 启动前可以分别检查实际加载情况：
 
@@ -1237,7 +1251,7 @@ node scripts\smoke_web_voice.mjs
 
 | 功能 | 验证情况 |
 | --- | --- |
-| v0.6.0 回归测试 | 开发时 128 项全部通过；此处记录之前通过的测试，不意味着每次改配置后结果不变 |
+| v0.6.0 回归测试 | 开发时 131 项全部通过；此处记录之前通过的测试，不意味着每次改配置后结果不变 |
 | 单端口 HTTP 与 SDK | 真实 Uvicorn、临时账号和模拟模型，接口/SSE/图像/语音/绑定测试通过 |
 | 主页面交互 | Edge 无界面浏览器测试通过；旧 /voice-test 跳转、登录、语音输入、播放、授权和绑定切换 |
 | CPU 图像推理路径 | 小型随机 FLUX fixture 的 BF16、FP32 均生成有效 256×256 PNG；不代表训练模型画质 |

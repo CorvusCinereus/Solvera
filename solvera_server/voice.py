@@ -76,6 +76,10 @@ class VoiceProcess:
                 "--asr-device", s.voice_asr_device, "--tts-device", s.voice_tts_device]
         env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1",
                    HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1")
+        # Transformers 5 can try to fetch remote "hub kernels" while loading
+        # even a fully local checkpoint. That optional request must not turn a
+        # valid local OmniVoice install into voice_tts_load_failed.
+        env.setdefault("USE_HUB_KERNELS", "NO")
         for secret in ("LLM_API_KEY", "EMBEDDING_API_KEY", "AGENT_DEVICE_TOKEN", "SOLVERA_USER_TOKEN", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "HF_TOKEN"):
             env.pop(secret, None)
         extra = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}

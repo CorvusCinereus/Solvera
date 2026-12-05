@@ -489,27 +489,41 @@ class SolveraTUI:
                     self.message("语音详细状态", "\n".join(f"{key}: {value}" for key, value in data.items()))
 
     def model_menu(self):
-        items = ["下载/预热 BGE 记忆门控", "下载并检查 FLUX 图像模型", "仅检查 FLUX 本地模型",
-                 "检查语音 ASR 模型", "检查语音 TTS 模型", "检查全部语音模型", "返回"]
+        items = ["BGE 记忆门控：下载/预热", "FLUX 图像：仅下载权重（不加载）",
+                 "FLUX 图像：下载并加载检查", "FLUX 图像：仅检查本地模型",
+                 "语音：下载 ASR 权重", "语音：下载 TTS 权重", "语音：下载全部权重",
+                 "语音：下载并检查全部模型", "语音：仅检查 ASR 模型", "语音：仅检查 TTS 模型",
+                 "语音：仅检查全部模型", "返回"]
         while True:
             index = self.select(
                 "模型下载/预热", items,
-                extra=["下载/加载可能耗时较长；语音模型需提前放到本机，菜单不会从网络下载语音权重。"],
+                extra=["下载会占用网络、磁盘和较长时间；可用 HF_TOKEN / HF_ENDPOINT 环境变量控制访问。"],
             )
-            if index is None or index == 6:
+            if index is None or index == 11:
                 return
             if index == 0:
                 self.run_warmup("BGE 记忆门控", solvera.warm_memory_gate)
             elif index == 1:
-                self.run_warmup("FLUX 图像模型（允许下载）", solvera.warm_image_model, download=True)
+                self.run_warmup("下载 FLUX 权重", solvera.download_image_model)
             elif index == 2:
-                self.run_warmup("FLUX 图像模型（仅本地检查）", solvera.warm_image_model, download=False)
+                self.run_warmup("下载并检查 FLUX 图像模型", solvera.warm_image_model, download=True)
             elif index == 3:
-                self.run_warmup("语音 ASR 模型检查", solvera.warm_voice_models, model="asr")
+                self.run_warmup("检查 FLUX 本地模型", solvera.warm_image_model, download=False)
             elif index == 4:
-                self.run_warmup("语音 TTS 模型检查", solvera.warm_voice_models, model="tts")
+                self.run_warmup("下载语音 ASR 权重", solvera.download_voice_models, model="asr")
+            elif index == 5:
+                self.run_warmup("下载语音 TTS 权重", solvera.download_voice_models, model="tts")
+            elif index == 6:
+                self.run_warmup("下载全部语音权重", solvera.download_voice_models, model="both")
+            elif index == 7:
+                self.run_warmup("下载并检查全部语音模型", solvera.warm_voice_models,
+                                model="both", download=True)
+            elif index == 8:
+                self.run_warmup("检查语音 ASR 模型", solvera.warm_voice_models, model="asr", download=False)
+            elif index == 9:
+                self.run_warmup("检查语音 TTS 模型", solvera.warm_voice_models, model="tts", download=False)
             else:
-                self.run_warmup("全部语音模型检查", solvera.warm_voice_models, model="both")
+                self.run_warmup("检查全部语音模型", solvera.warm_voice_models, model="both", download=False)
 
     def run_warmup(self, title, handler, **kwargs):
         self.term.show_cursor()
@@ -517,7 +531,7 @@ class SolveraTUI:
         self.term.write(_style(BOLD, f" {title}") + "\n\n")
         self.term.write("这可能需要数分钟；下载/加载日志会显示在下方，Ctrl+C 可取消。\n\n")
         try:
-            settings = solvera._settings()
+            settings = solvera._settings(validate=False)
             result = handler(settings, **kwargs)
         except SystemExit as exc:
             self.message(f"{title}失败", _exit_message(exc), ok=False)
