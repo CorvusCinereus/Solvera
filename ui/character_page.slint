@@ -103,6 +103,7 @@ export component CharacterPage inherits Rectangle {
     in-out property <bool> show;
     in property <image> character-image;
     in property <bool> has-character-image: false;
+    in property <bool> image-loading: false;
 
     VerticalLayout {
         padding: 5px;
@@ -116,6 +117,7 @@ export component CharacterPage inherits Rectangle {
             image-fit: contain;
             source-image: root.character-image;
             has-source-image: root.has-character-image;
+            loading: root.image-loading;
 
             TouchArea {
                 clicked => {
@@ -218,6 +220,7 @@ export component CharacterPage inherits Rectangle {
 
             tch-area := TouchArea {
                 clicked => {
+                    SettingsStore.tab = 0;
                     SettingsStore.visible = true;
                 }
             }

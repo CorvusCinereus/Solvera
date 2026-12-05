@@ -4,10 +4,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Character picture with the built-in fallback shown when the persona has no
-// local images configured.
-export component CharacterAvatar inherits Image {
+// local images configured. While a configured image is still being decoded,
+// the loading indicator is shown instead of the fallback.
+export component CharacterAvatar inherits Rectangle {
     in property <image> source-image;
     in property <bool> has-source-image: false;
+    in property <bool> loading: false;
+    in property <ImageFit> image-fit: ImageFit.fill;
 
-    source: root.has-source-image ? root.source-image : @image-url("assets/test_character.svg");
+    private property <angle> loading-rotation: 0deg;
+    private property <length> loading-size: min(min(root.width, root.height) * 0.35, 96px);
+
+    avatar := Image {
+        width: root.loading ? root.loading-size : parent.width;
+        height: root.loading ? root.loading-size : parent.height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.loading
+            ? @image-url("assets/loading.svg")
+            : (root.has-source-image ? root.source-image : @image-url("assets/test_character.svg"));
+        image-fit: root.image-fit;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-rotation: root.loading ? root.loading-rotation : 0deg;
+    }
+
+    // 由 Slint 驱动静态 SVG 旋转，避免依赖渲染器对 SVG 动画的支持。
+    Timer {
+        interval: 16ms;
+        running: root.loading && root.visible;
+        triggered => {
+            root.loading-rotation += 8deg;
+        }
+    }
 }

@@ -7,8 +7,7 @@
 //!
 //! The text chat path is implemented here end to end (`create_run` +
 //! `stream_run_events`). Image, voice and device endpoints live in the
-//! submodules so those modes can be wired to the UI without changing the
-//! transport layer.
+//! submodules; the chat UI uses images and speech through `crate::media`.
 
 use std::{pin::Pin, sync::Arc};
 
@@ -287,6 +286,23 @@ impl ApiClient {
         self.get_json("/me").await
     }
 
+    /// Name (or, as a fallback, the id) of the account that owns this token.
+    pub async fn account_name(&self) -> Result<String, ApiError> {
+        let me = self.me().await?;
+
+        for field in ["name", "id"] {
+            if let Some(value) = me.get(field).and_then(Value::as_str) {
+                let value = value.trim();
+
+                if !value.is_empty() {
+                    return Ok(value.to_string());
+                }
+            }
+        }
+
+        Err(ApiError::Protocol("服务器没有返回用户账号信息。".into()))
+    }
+
     pub async fn personas(&self) -> Result<Vec<Persona>, ApiError> {
         self.get_json("/personas").await
     }
@@ -533,6 +549,8 @@ pub struct Message {
     #[serde(default)]
     pub status: String,
     #[serde(default)]
+    pub run_id: String,
+    #[serde(default)]
     pub created: f64,
 }
 
@@ -681,7 +699,7 @@ pub struct Run {
     #[serde(default)]
     pub diagnostics: Value,
     #[serde(default)]
-    pub images: Vec<Value>,
+    pub images: Vec<image::ImageTask>,
     #[serde(default)]
     pub transcript: Option<String>,
 }

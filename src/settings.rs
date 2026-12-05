@@ -10,7 +10,13 @@ use std::rc::Rc;
 use slint::{ComponentHandle, SharedString};
 
 use crate::{
-    AppConfigManager, PersonaStore, ServerStore, SessionStore, Solvera, api::ApiClient, session,
+    AppConfigManager, MediaStore, PersonaStore, ServerStore, SessionStore, Solvera,
+    api::ApiClient,
+    config::{
+        normalize_image_dimension, normalize_voice_speed, voice_preset_from_index,
+        voice_preset_index,
+    },
+    session,
 };
 
 const DEFAULT_CORE: &str = "你是一个乐于助人的角色。";
@@ -105,6 +111,110 @@ impl Solvera {
         }
     }
 
+    pub(crate) fn bind_media_callbacks(this: Rc<Self>) {
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui.global::<MediaStore>().on_save_image_settings(
+                move |width, height, allow_tool| {
+                    if let Some(this) = weak.upgrade() {
+                        this.save_image_settings(width, height, allow_tool);
+                    }
+                },
+            );
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui.global::<MediaStore>().on_save_voice_settings(
+                move |auto_play, preset_index, speed_percent| {
+                    if let Some(this) = weak.upgrade() {
+                        this.save_voice_settings(auto_play, preset_index, speed_percent);
+                    }
+                },
+            );
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui
+                .global::<MediaStore>()
+                .on_refresh_capabilities(move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.refresh_media_capabilities();
+                    }
+                });
+        }
+    }
+
+    fn save_image_settings(&self, width: i32, height: i32, allow_tool: bool) {
+        let width = normalize_image_dimension(width.max(0) as u32);
+        let height = normalize_image_dimension(height.max(0) as u32);
+
+        let save_result = self
+            .store
+            .lock()
+            .map_err(|_| "本地配置当前不可用。".to_string())
+            .and_then(|store| {
+                store
+                    .save_image_settings(width, height, allow_tool)
+                    .map_err(|error| error.to_string())
+            });
+
+        match save_result {
+            Ok(()) => {
+                let media = self.ui.global::<MediaStore>();
+                media.set_image_width(width as i32);
+                media.set_image_height(height as i32);
+                media.set_image_allow_tool(allow_tool);
+                self.show_message("information", "图片生成设置已保存。");
+            }
+            Err(error) => self.show_message("error", format!("保存图片设置失败: {error}")),
+        }
+    }
+
+    fn save_voice_settings(&self, auto_play: bool, preset_index: i32, speed_percent: i32) {
+        let preset = voice_preset_from_index(preset_index).to_string();
+        let speed = normalize_voice_speed(speed_percent.clamp(75, 150) as f32 / 100.0);
+
+        let save_result = self
+            .store
+            .lock()
+            .map_err(|_| "本地配置当前不可用。".to_string())
+            .and_then(|store| {
+                store
+                    .save_voice_settings(auto_play, &preset, speed)
+                    .map_err(|error| error.to_string())
+            });
+
+        match save_result {
+            Ok(()) => {
+                let media = self.ui.global::<MediaStore>();
+                media.set_voice_auto_play(auto_play);
+                media.set_voice_preset_index(voice_preset_index(&preset));
+                media.set_voice_speed_percent((speed * 100.0).round() as i32);
+                self.show_message("information", "语音生成设置已保存。");
+            }
+            Err(error) => self.show_message("error", format!("保存语音设置失败: {error}")),
+        }
+    }
+
+    fn refresh_media_capabilities(&self) {
+        let client = self.api();
+        let ui = self.ui.as_weak();
+
+        self.ui.global::<MediaStore>().set_busy(true);
+
+        self.runtime.spawn(async move {
+            let image = client.image_capabilities().await.ok();
+            let voice = client.voice_capabilities().await.ok();
+
+            let _ = ui.upgrade_in_event_loop(move |ui| {
+                ui.global::<MediaStore>().set_busy(false);
+                session::apply_media_capabilities(&ui, image.as_ref(), voice.as_ref());
+            });
+        });
+    }
+
     fn save_font_size(&self, font_size: f32) {
         let font_size = font_size.clamp(12.0, 32.0);
 
@@ -151,6 +261,7 @@ impl Solvera {
             server.set_token(SharedString::from(token));
             server.set_status(SharedString::from("正在连接…"));
             server.set_busy(true);
+            server.set_account(SharedString::from(""));
             server.set_version(SharedString::from(""));
         }
 
@@ -205,8 +316,8 @@ impl Solvera {
         runtime.spawn(async move {
             let client = ApiClient::new(&url, &token);
             let result = match client.health().await {
-                Ok(health) => match client.me().await {
-                    Ok(_) => Ok(health.version),
+                Ok(health) => match client.account_name().await {
+                    Ok(account) => Ok((health.version, account)),
                     Err(error) => Err(error.to_string()),
                 },
                 Err(error) => Err(error.to_string()),
@@ -217,12 +328,14 @@ impl Solvera {
                 server.set_busy(false);
 
                 match result {
-                    Ok(version) => {
+                    Ok((version, account)) => {
                         server.set_status(SharedString::from("已连接"));
                         server.set_version(SharedString::from(version));
+                        server.set_account(SharedString::from(account));
                     }
                     Err(error) => {
                         server.set_status(SharedString::from(format!("连接失败：{error}")));
+                        server.set_account(SharedString::from(""));
                         ui.invoke_show_message(
                             SharedString::from("error"),
                             SharedString::from(format!("连接测试失败: {error}")),

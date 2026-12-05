@@ -18,11 +18,17 @@ use std::{
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, ChatHistory, FirstRunStore, PersonaItem, PersonaStore, ServerStore, SessionItem,
-    SessionStore, Solvera,
-    api::ApiClient,
+    AppWindow, ChatHistory, FirstRunStore, MediaStore, PersonaItem, PersonaStore, ServerStore,
+    SessionItem, SessionStore, SettingsStore, Solvera,
+    api::{
+        ApiClient,
+        image::{ImageCapabilities, ImageTask},
+        voice::{PersonaVoice, VoiceCapabilities, VoiceReferenceStatus},
+    },
     avatar::{AvatarState, apply_avatar},
-    config::{ConfigStore, now_seconds},
+    chat::{next_message_seq, text_row},
+    config::{ConfigStore, now_seconds, voice_preset_index},
+    media,
     state::ChatTarget,
 };
 
@@ -78,7 +84,14 @@ struct BootstrapData {
     sessions: Vec<SessionItem>,
     active_persona: Option<String>,
     messages: Vec<crate::api::Message>,
+    images: Vec<ImageTask>,
+    image_capabilities: Option<ImageCapabilities>,
+    voice_capabilities: Option<VoiceCapabilities>,
+    active_voice: Option<PersonaVoice>,
+    active_voice_reference: Option<VoiceReferenceStatus>,
     version: Option<String>,
+    account: Option<String>,
+    client: ApiClient,
 }
 
 impl Solvera {
@@ -135,6 +148,7 @@ impl Solvera {
         let sessions = Arc::clone(&this.sessions);
         let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
+        let runtime = this.runtime.handle().clone();
 
         this.ui.global::<SessionStore>().set_loading(true);
 
@@ -142,7 +156,9 @@ impl Solvera {
             let result = fetch_bootstrap(&client, &store, &target).await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
+                apply_bootstrap(
+                    &ui, &store, &personas, &sessions, &target, &avatar, &runtime, result,
+                );
             });
         });
     }
@@ -191,12 +207,23 @@ impl Solvera {
 
         let client = this.api();
         let ui = this.ui.as_weak();
+        let runtime = this.runtime.handle().clone();
 
         this.runtime.spawn(async move {
-            let result = load_recent_messages(&client, &conversation_id).await;
+            let messages = load_recent_messages(&client, &conversation_id).await;
+            let images = client
+                .conversation_images(&conversation_id, 200, 0)
+                .await
+                .unwrap_or_default();
 
-            let _ = ui.upgrade_in_event_loop(move |ui| match result {
-                Ok(messages) => install_histories(&ui, history_rows(&messages)),
+            let _ = ui.upgrade_in_event_loop(move |ui| match messages {
+                Ok(messages) => {
+                    install_histories(&ui, history_rows(&messages, &images));
+
+                    for image in images {
+                        media::watch_image(&runtime, ui.as_weak(), client.clone(), image);
+                    }
+                }
                 Err(error) => ui.invoke_show_message(
                     SharedString::from("error"),
                     SharedString::from(format!("读取会话失败: {error}")),
@@ -213,7 +240,7 @@ impl Solvera {
         }
 
         let Some(persona_id) = this.target_snapshot().persona_id else {
-            this.show_message("information", "请先创建或选择一个角色。");
+            this.show_message("information", "请先添加或选择一个角色。");
             this.ui.global::<FirstRunStore>().set_visible(true);
             return;
         };
@@ -225,6 +252,7 @@ impl Solvera {
         let sessions = Arc::clone(&this.sessions);
         let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
+        let runtime = this.runtime.handle().clone();
 
         this.ui.global::<SessionStore>().set_loading(true);
 
@@ -250,7 +278,9 @@ impl Solvera {
             .await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
+                apply_bootstrap(
+                    &ui, &store, &personas, &sessions, &target, &avatar, &runtime, result,
+                );
                 if let Ok(sessions) = sessions.lock()
                     && let Some(session) = sessions.iter().find(|session| session.active)
                 {
@@ -275,6 +305,7 @@ impl Solvera {
         let sessions = Arc::clone(&this.sessions);
         let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
+        let runtime = this.runtime.handle().clone();
         let current = this.target_snapshot().conversation_id;
 
         this.ui.global::<SessionStore>().set_loading(true);
@@ -296,7 +327,9 @@ impl Solvera {
             .await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
+                apply_bootstrap(
+                    &ui, &store, &personas, &sessions, &target, &avatar, &runtime, result,
+                );
             });
         });
     }
@@ -338,6 +371,9 @@ async fn fetch_bootstrap(
         })
         .collect();
     let version = client.health().await.ok().map(|health| health.version);
+    let account = client.account_name().await.ok();
+    let image_capabilities = client.image_capabilities().await.ok();
+    let voice_capabilities = client.voice_capabilities().await.ok();
 
     if personas.is_empty() {
         return Ok(BootstrapData {
@@ -345,7 +381,14 @@ async fn fetch_bootstrap(
             sessions: Vec::new(),
             active_persona: None,
             messages: Vec::new(),
+            images: Vec::new(),
+            image_capabilities,
+            voice_capabilities,
+            active_voice: None,
+            active_voice_reference: None,
             version,
+            account,
+            client: client.clone(),
         });
     }
 
@@ -418,13 +461,21 @@ async fn fetch_bootstrap(
         active_conversation = Some(id);
     }
 
-    let messages = if let Some(conversation_id) = active_conversation.as_deref() {
-        load_recent_messages(client, conversation_id)
+    let (messages, images) = if let Some(conversation_id) = active_conversation.as_deref() {
+        let messages = load_recent_messages(client, conversation_id)
             .await
-            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        let images = client
+            .conversation_images(conversation_id, 200, 0)
+            .await
+            .unwrap_or_default();
+        (messages, images)
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
+
+    let active_voice = client.persona_voice(&active_persona).await.ok();
+    let active_voice_reference = client.voice_reference(&active_persona).await.ok();
 
     let sessions = session_items(&conversations, active_conversation.as_deref());
 
@@ -449,10 +500,18 @@ async fn fetch_bootstrap(
         sessions,
         active_persona: Some(active_persona),
         messages,
+        images,
+        image_capabilities,
+        voice_capabilities,
+        active_voice,
+        active_voice_reference,
         version,
+        account,
+        client: client.clone(),
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_bootstrap(
     ui: &AppWindow,
     store: &Mutex<ConfigStore>,
@@ -460,6 +519,7 @@ fn apply_bootstrap(
     sessions_cache: &Arc<Mutex<Vec<SessionItem>>>,
     target: &Arc<Mutex<ChatTarget>>,
     avatar_state: &Arc<Mutex<AvatarState>>,
+    runtime: &tokio::runtime::Handle,
     result: Result<BootstrapData, String>,
 ) {
     let server = ui.global::<ServerStore>();
@@ -468,6 +528,7 @@ fn apply_bootstrap(
     match result {
         Ok(data) => {
             server.set_status(SharedString::from("已连接"));
+            server.set_account(SharedString::from(data.account.clone().unwrap_or_default()));
             if let Some(version) = &data.version {
                 server.set_version(SharedString::from(version.clone()));
             }
@@ -486,6 +547,17 @@ fn apply_bootstrap(
 
             apply_personas(ui, &data.personas, &active_id, target.persona_id.as_deref());
             apply_avatar(ui, store, avatar_state, data.active_persona.as_deref());
+            apply_media_capabilities(
+                ui,
+                data.image_capabilities.as_ref(),
+                data.voice_capabilities.as_ref(),
+            );
+            apply_persona_voice(
+                ui,
+                data.active_voice.as_ref(),
+                data.active_voice_reference.as_ref(),
+                data.voice_capabilities.as_ref(),
+            );
 
             {
                 let session_store = ui.global::<SessionStore>();
@@ -502,14 +574,33 @@ fn apply_bootstrap(
                 session_store.set_current_title(title);
             }
 
-            install_histories(ui, history_rows(&data.messages));
+            install_histories(ui, history_rows(&data.messages, &data.images));
+
+            for image in &data.images {
+                media::watch_image(runtime, ui.as_weak(), data.client.clone(), image.clone());
+            }
 
             if data.personas.is_empty() {
-                show_first_run(ui);
+                if server.get_token().is_empty() {
+                    show_first_run(ui);
+                } else {
+                    // The user account is connected but has no visible
+                    // character yet; send the user to the character settings.
+                    let settings = ui.global::<SettingsStore>();
+                    settings.set_tab(1);
+                    settings.set_visible(true);
+                    ui.invoke_show_message(
+                        SharedString::from("information"),
+                        SharedString::from(
+                            "该用户还没有角色，请先在“设置 → 角色”中创建或选择一个角色。",
+                        ),
+                    );
+                }
             }
         }
         Err(error) => {
             server.set_status(SharedString::from(format!("连接失败：{error}")));
+            server.set_account(SharedString::from(""));
             ui.global::<SessionStore>().set_loading(false);
 
             // Without a token there is nothing to retry; show the setup dialog.
@@ -531,6 +622,126 @@ fn show_first_run(ui: &AppWindow) {
     first_run.set_server_url(server.get_url());
     first_run.set_token(server.get_token());
     first_run.set_visible(true);
+}
+
+pub(crate) fn apply_media_capabilities(
+    ui: &AppWindow,
+    image: Option<&ImageCapabilities>,
+    voice: Option<&VoiceCapabilities>,
+) {
+    let media = ui.global::<MediaStore>();
+
+    if let Some(caps) = image {
+        media.set_image_enabled(caps.enabled);
+        media.set_image_mock(caps.mock);
+        media.set_image_provider(SharedString::from(
+            caps.provider.clone().unwrap_or_default(),
+        ));
+        media.set_image_device(SharedString::from(caps.device.clone().unwrap_or_default()));
+        media.set_image_model(SharedString::from(caps.model.clone().unwrap_or_default()));
+
+        let status = if caps.enabled {
+            let mut detail = vec![caps.provider.clone().unwrap_or_default()];
+            if caps.mock {
+                detail.push("模拟图".to_string());
+            }
+            if let Some(device) = caps.device.as_ref().filter(|device| !device.is_empty()) {
+                detail.push(device.clone());
+            }
+            if let Some(model) = caps.model.as_ref().filter(|model| !model.is_empty()) {
+                detail.push(model.clone());
+            }
+            format!("图片生成已启用：{}", detail.join(" · "))
+        } else {
+            "服务端未启用图片生成（IMAGE_PROVIDER=disabled）".to_string()
+        };
+
+        media.set_image_status(SharedString::from(status));
+    } else {
+        media.set_image_enabled(false);
+        media.set_image_status(SharedString::from("无法读取服务器图片能力"));
+    }
+
+    if let Some(caps) = voice {
+        media.set_voice_enabled(caps.enabled);
+        media.set_voice_mock(caps.mock);
+        media.set_voice_provider(SharedString::from(
+            caps.provider.clone().unwrap_or_default(),
+        ));
+        media.set_voice_model(SharedString::from(
+            caps.tts_model.clone().unwrap_or_default(),
+        ));
+        media.set_voice_reference_enabled(caps.reference_enabled);
+
+        let status = if caps.enabled {
+            let mut detail = vec![caps.provider.clone().unwrap_or_default()];
+            if caps.mock {
+                detail.push("模拟语音".to_string());
+            }
+            if let Some(model) = caps.tts_model.as_ref().filter(|model| !model.is_empty()) {
+                detail.push(model.clone());
+            }
+            if let Some(device) = caps.tts_device.as_ref().filter(|device| !device.is_empty()) {
+                detail.push(device.clone());
+            }
+            detail.push(if caps.reference_enabled {
+                "支持参考声音".to_string()
+            } else {
+                "未启用参考声音".to_string()
+            });
+            format!("语音生成已启用：{}", detail.join(" · "))
+        } else {
+            "服务端未启用语音生成（VOICE_PROVIDER=disabled）".to_string()
+        };
+
+        media.set_voice_status(SharedString::from(status));
+    } else {
+        media.set_voice_enabled(false);
+        media.set_voice_reference_enabled(false);
+        media.set_voice_status(SharedString::from("无法读取服务器语音能力"));
+    }
+}
+
+fn apply_persona_voice(
+    ui: &AppWindow,
+    voice: Option<&PersonaVoice>,
+    reference: Option<&VoiceReferenceStatus>,
+    capabilities: Option<&VoiceCapabilities>,
+) {
+    let store = ui.global::<PersonaStore>();
+
+    if let Some(voice) = voice {
+        store.set_voice_preset_index(voice_preset_index(&voice.voice));
+        store.set_voice_speed_percent((voice.speed * 100.0).round().clamp(75.0, 150.0) as i32);
+    } else {
+        store.set_voice_preset_index(0);
+        store.set_voice_speed_percent(100);
+    }
+
+    store.set_voice_reference_enabled(
+        capabilities
+            .map(|caps| caps.reference_enabled)
+            .unwrap_or(false),
+    );
+
+    let summary = match reference {
+        Some(reference) if reference.has_reference => {
+            let seconds = reference
+                .duration_seconds
+                .map(|seconds| format!("，{seconds:.1} 秒"))
+                .unwrap_or_default();
+            let state = if reference.active {
+                "参考声音已绑定"
+            } else {
+                "已保存参考声音，但服务端当前未启用"
+            };
+            format!("{state}{seconds}")
+        }
+        Some(_) => "当前角色未绑定参考声音，使用预设音色".to_string(),
+        None => "无法读取角色语音配置".to_string(),
+    };
+
+    store.set_voice_summary(SharedString::from(summary));
 }
 
 pub(crate) fn apply_personas(
@@ -619,20 +830,78 @@ fn relative_time(created: f64) -> String {
     }
 }
 
-pub(crate) fn history_rows(messages: &[crate::api::Message]) -> Vec<ChatHistory> {
-    messages
-        .iter()
-        .filter(|message| {
-            !message.content.trim().is_empty()
-                && matches!(message.role.as_str(), "user" | "assistant")
-        })
-        .map(|message| ChatHistory {
-            seq: message.seq.clamp(i32::MIN as i64, i32::MAX as i64) as i32,
-            role: SharedString::from(message.role.clone()),
-            content: SharedString::from(message.content.clone()),
-            streaming: false,
-        })
-        .collect()
+/// A message or an image at its position in the conversation timeline.
+struct TimelineRow {
+    created: f64,
+    row: ChatHistory,
+}
+
+/// Server timestamps are seconds since the epoch. A missing timestamp sorts to
+/// the end instead of the top, which keeps the row visible without reordering
+/// the rest of a conversation loaded from an older server.
+fn timeline_timestamp(value: f64) -> f64 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        f64::MAX
+    }
+}
+
+/// Merge messages and images into one timeline. Messages keep their sequence
+/// order; each image is inserted where its creation time falls, so a later
+/// message is never displayed above an image that came before it.
+pub(crate) fn history_rows(
+    messages: &[crate::api::Message],
+    images: &[ImageTask],
+) -> Vec<ChatHistory> {
+    let mut timeline: Vec<TimelineRow> = Vec::with_capacity(messages.len() + images.len());
+
+    for message in messages {
+        if message.content.trim().is_empty()
+            || !matches!(message.role.as_str(), "user" | "assistant")
+        {
+            continue;
+        }
+
+        let seq = message.seq.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        let mut row = text_row(seq, message.role.clone(), message.content.clone(), false);
+
+        if message.role == "assistant" {
+            row.run_id = SharedString::from(message.run_id.clone());
+            row.voice_available =
+                message.status == "complete" && !message.content.trim().is_empty();
+        }
+
+        timeline.push(TimelineRow {
+            created: timeline_timestamp(message.created),
+            row,
+        });
+    }
+
+    let mut ordered_images: Vec<&ImageTask> = images.iter().collect();
+    ordered_images.sort_by(|left, right| {
+        timeline_timestamp(left.created)
+            .partial_cmp(&timeline_timestamp(right.created))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    for image in ordered_images {
+        let created = timeline_timestamp(image.created);
+        let position = timeline
+            .iter()
+            .position(|entry| entry.created > created)
+            .unwrap_or(timeline.len());
+
+        timeline.insert(
+            position,
+            TimelineRow {
+                created,
+                row: media::image_row(next_message_seq(), image),
+            },
+        );
+    }
+
+    timeline.into_iter().map(|entry| entry.row).collect()
 }
 
 pub(crate) fn install_histories(ui: &AppWindow, rows: Vec<ChatHistory>) {
@@ -652,6 +921,73 @@ pub fn select_persona(this: &Rc<Solvera>, persona_id: String) {
         let _ = store.set_active_conversation(None);
     }
 
+    this.pending_voice_file.replace(None);
+    {
+        let persona_store = this.ui.global::<PersonaStore>();
+        persona_store.set_voice_file_ready(false);
+        persona_store.set_voice_file_name(SharedString::from(""));
+        persona_store.set_voice_consent(false);
+    }
+
     this.set_target(Some(persona_id), None);
     Solvera::bootstrap(this);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(
+        seq: i64,
+        role: &str,
+        content: &str,
+        run_id: &str,
+        created: f64,
+    ) -> crate::api::Message {
+        crate::api::Message {
+            seq,
+            role: role.into(),
+            content: content.into(),
+            run_id: run_id.into(),
+            created,
+            ..Default::default()
+        }
+    }
+
+    fn image(id: &str, created: f64) -> ImageTask {
+        ImageTask {
+            id: id.into(),
+            status: "completed".into(),
+            created,
+            ..Default::default()
+        }
+    }
+
+    /// Standalone images used to be appended after every message. They now sit
+    /// between the messages that were sent before and after them.
+    #[test]
+    fn images_keep_their_place_in_the_timeline() {
+        let messages = vec![
+            message(1, "user", "画一只猫", "", 10.0),
+            message(2, "assistant", "画好了", "run-1", 10.0),
+            message(3, "user", "谢谢", "", 30.0),
+            message(4, "assistant", "不客气", "run-2", 30.0),
+        ];
+        let images = vec![image("img-1", 20.0), image("img-2", 40.0)];
+
+        let rows = history_rows(&messages, &images);
+
+        let roles: Vec<&str> = rows.iter().map(|row| row.role.as_str()).collect();
+        assert_eq!(
+            roles,
+            vec!["user", "assistant", "image", "user", "assistant", "image"]
+        );
+
+        let image_ids: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.role == "image")
+            .map(|row| row.image_id.as_str())
+            .collect();
+        assert_eq!(image_ids, vec!["img-1", "img-2"]);
+    }
 }

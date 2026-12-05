@@ -14,7 +14,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use crate::{
     api::ApiClient,
     avatar::AvatarState,
-    config::{ConfigStore, StoredPersona},
+    config::{ConfigStore, StoredPersona, voice_preset_index},
     state::ChatTarget,
 };
 
@@ -41,6 +41,8 @@ pub struct Solvera {
     busy: Arc<AtomicBool>,
     /// Set when this launch has no usable account/character yet.
     first_run: Cell<bool>,
+    /// WAV chosen in the character settings but not submitted yet.
+    pending_voice_file: std::cell::RefCell<Option<String>>,
     /// Kept alive so the copied token stays on the clipboard on X11.
     clipboard: std::cell::RefCell<Option<arboard::Clipboard>>,
 }
@@ -82,6 +84,16 @@ impl Solvera {
         }
 
         {
+            let media = ui.global::<MediaStore>();
+            media.set_image_width(settings.image_width as i32);
+            media.set_image_height(settings.image_height as i32);
+            media.set_image_allow_tool(settings.image_allow_tool);
+            media.set_voice_auto_play(settings.voice_auto_play);
+            media.set_voice_preset_index(voice_preset_index(&settings.voice_preset));
+            media.set_voice_speed_percent((settings.voice_speed * 100.0).round() as i32);
+        }
+
+        {
             let server = ui.global::<ServerStore>();
             server.set_url(SharedString::from(settings.server_url.clone()));
             server.set_token(SharedString::from(settings.server_token.clone()));
@@ -110,6 +122,7 @@ impl Solvera {
             avatar: Arc::new(Mutex::new(AvatarState::default())),
             busy: Arc::new(AtomicBool::new(false)),
             first_run: Cell::new(first_run),
+            pending_voice_file: std::cell::RefCell::new(None),
             clipboard: std::cell::RefCell::new(None),
         });
 
@@ -133,8 +146,11 @@ impl Solvera {
 
         this.apply_cached_personas();
         Self::bind_send_message(this.clone());
+        Self::bind_media_actions(this.clone());
         Self::bind_session_callbacks(this.clone());
         Self::bind_settings_callbacks(this.clone());
+        Self::bind_media_callbacks(this.clone());
+        Self::bind_voice_settings_callbacks(this.clone());
         Self::bind_avatar_callbacks(this.clone());
         Self::bind_first_run_callbacks(this.clone());
 
@@ -152,6 +168,36 @@ impl Solvera {
                 this.send_message(&message);
             }
         });
+    }
+
+    #[inline]
+    fn bind_media_actions(this: Rc<Self>) {
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui.on_generate_image(move |prompt| {
+                if let Some(this) = weak.upgrade() {
+                    this.generate_image(&prompt);
+                }
+            });
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui.on_download_image(move |image_id| {
+                if let Some(this) = weak.upgrade() {
+                    this.download_image(image_id.to_string());
+                }
+            });
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
+            this.ui.on_speak_run(move |run_id, automatic| {
+                if let Some(this) = weak.upgrade() {
+                    this.speak_run(run_id.to_string(), automatic);
+                }
+            });
+        }
     }
 
     /// Render the locally cached persona list before the first network round-trip.
@@ -240,7 +286,8 @@ mod avatar;
 pub mod chat;
 mod config;
 mod first_run;
-mod server_cli;
+mod media;
 pub mod session;
 mod settings;
 mod state;
+mod voice_settings;

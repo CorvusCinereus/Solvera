@@ -5,8 +5,8 @@
 
 //! Image task endpoints.
 //!
-//! These are the transport-level hooks for the image mode. The chat UI does
-//! not call them yet; see `chat::ChatMode::Image`.
+//! The chat UI submits independent image jobs and polls jobs associated with a
+//! text run; `crate::media` downloads and displays completed PNGs.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -82,11 +82,15 @@ pub struct ImageTask {
     #[serde(default)]
     pub id: String,
     #[serde(default)]
+    pub run_id: Option<String>,
+    #[serde(default)]
     pub status: String,
     #[serde(default)]
     pub provider: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
+    #[serde(default)]
+    pub prompt: String,
     #[serde(default)]
     pub width: Option<u32>,
     #[serde(default)]
@@ -94,11 +98,15 @@ pub struct ImageTask {
     #[serde(default)]
     pub seed: Option<u32>,
     #[serde(default)]
+    pub created: f64,
+    #[serde(default)]
     pub error: Option<Value>,
     #[serde(default)]
     pub generation_seconds: Option<f64>,
     #[serde(default)]
     pub file_url: Option<String>,
+    #[serde(default)]
+    pub mock: bool,
 }
 
 impl ImageTask {
@@ -111,6 +119,45 @@ impl ImageTask {
 
     pub fn is_ready(&self) -> bool {
         self.status == "completed"
+    }
+
+    /// Short label shown under an image in the chat transcript.
+    pub fn status_label(&self) -> String {
+        let suffix = if self.mock {
+            " · 模拟图".to_string()
+        } else if let Some(provider) = self
+            .provider
+            .as_deref()
+            .filter(|provider| !provider.is_empty())
+        {
+            format!(" · {provider}")
+        } else {
+            String::new()
+        };
+
+        let label = match self.status.as_str() {
+            "queued" => "排队中",
+            "running" => "生成中",
+            "completed" => "已生成",
+            "failed" => "生成失败",
+            "cancelled" => "已取消",
+            "interrupted" => "已中断",
+            other => other,
+        };
+
+        format!("{label}{suffix}")
+    }
+
+    pub fn error_text(&self) -> Option<String> {
+        match self.error.as_ref()? {
+            Value::String(text) if !text.is_empty() => Some(text.clone()),
+            Value::Object(map) => map
+                .get("message")
+                .and_then(Value::as_str)
+                .or_else(|| map.get("code").and_then(Value::as_str))
+                .map(str::to_string),
+            _ => None,
+        }
     }
 }
 

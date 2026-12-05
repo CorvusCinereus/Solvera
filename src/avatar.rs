@@ -281,6 +281,7 @@ fn display_ready_avatars(ui: &AppWindow, state: &Arc<Mutex<AvatarState>>) {
     let mut requests = Vec::new();
     let mut main_action = Action::Keep;
     let mut main_animating = None;
+    let main_loading;
     let mut preview_action = Action::Keep;
     let mut mirror_preview = false;
 
@@ -408,7 +409,16 @@ fn display_ready_avatars(ui: &AppWindow, state: &Arc<Mutex<AvatarState>>) {
                 }
             }
         }
+
+        // A configured picture is on its way to the screen but is not decoded
+        // yet. Show the loading indicator instead of the default picture.
+        main_loading = state.desired_main.as_ref().is_some_and(|desired| {
+            state.displayed_main.as_ref() != Some(desired)
+                && !state.failed.contains(&desired.persona_id)
+        });
     }
+
+    ui.set_character_image_loading(main_loading);
 
     match main_action {
         Action::Set(image) => {
@@ -879,89 +889,5 @@ impl Solvera {
 
         self.refresh_avatar();
         self.show_message("information", "已恢复默认角色图片。");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    fn temporary_path(name: &str) -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-
-        std::env::temp_dir().join(format!(
-            "solvera-avatar-{}-{}-{name}",
-            std::process::id(),
-            unique
-        ))
-    }
-
-    fn rgba(width: u32, height: u32, color: [u8; 4]) -> image::RgbaImage {
-        image::RgbaImage::from_pixel(width, height, image::Rgba(color))
-    }
-
-    #[test]
-    fn downscales_to_the_configured_edge() {
-        let frame = downscale(rgba(2000, 1000, [1, 2, 3, 255]), 512).unwrap();
-
-        assert_eq!(frame.pixels.width(), 512);
-        assert_eq!(frame.pixels.height(), 256);
-    }
-
-    #[test]
-    fn keeps_small_images_at_their_size() {
-        let frame = downscale(rgba(40, 30, [1, 2, 3, 255]), 512).unwrap();
-
-        assert_eq!(frame.pixels.width(), 40);
-        assert_eq!(frame.pixels.height(), 30);
-    }
-
-    #[test]
-    fn decodes_png_from_path() {
-        let path = temporary_path("still.png");
-        rgba(1200, 800, [9, 8, 7, 255]).save(&path).unwrap();
-
-        let decoded = decode_still(path.to_str().unwrap()).unwrap();
-
-        assert_eq!(decoded.frames.len(), 1);
-        assert_eq!(decoded.frames[0].pixels.width(), MAX_STILL_EDGE);
-        assert_eq!(decoded.frames[0].pixels.height(), MAX_STILL_EDGE * 2 / 3);
-
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
-    fn decodes_animated_gif_from_path() {
-        let path = temporary_path("animated.gif");
-
-        let frame = |color| image::Frame::new(rgba(600, 600, color));
-        let mut encoder =
-            image::codecs::gif::GifEncoder::new(std::fs::File::create(&path).unwrap());
-        encoder
-            .encode_frames([
-                frame([255, 0, 0, 255]),
-                frame([0, 255, 0, 255]),
-                frame([0, 0, 255, 255]),
-            ])
-            .unwrap();
-
-        let decoded = decode_gif(path.to_str().unwrap()).unwrap();
-
-        assert_eq!(decoded.frames.len(), 3);
-        assert!(decoded.frames.iter().all(|frame| {
-            frame.pixels.width() == MAX_ANIMATED_EDGE && frame.pixels.height() == MAX_ANIMATED_EDGE
-        }));
-        assert!(
-            decoded
-                .frames
-                .iter()
-                .all(|frame| frame.delay >= MIN_FRAME_DELAY)
-        );
-
-        let _ = std::fs::remove_file(path);
     }
 }

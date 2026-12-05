@@ -46,12 +46,58 @@ export global PersonaStore {
     in-out property <string> new-core: "你是一个乐于助人的角色。";
     in property <bool> busy: false;
 
+    // Server-side voice preset and reference WAV for the character being edited.
+    in-out property <string> voice-summary: "尚未读取角色语音";
+    in-out property <int> voice-preset-index: 0;
+    in-out property <int> voice-speed-percent: 100;
+    in-out property <string> voice-file-name: "";
+    in-out property <bool> voice-file-ready: false;
+    in-out property <string> voice-reference-text: "";
+    in-out property <bool> voice-consent: false;
+    in-out property <bool> voice-reference-enabled: false;
+    in property <bool> voice-busy: false;
+
     callback select-persona(string);
     callback save-persona(string, string, string, int);
     callback create-persona(string, string);
     callback refresh-personas();
     callback choose-persona-images();
     callback clear-persona-images();
+    callback choose-persona-voice();
+    callback bind-persona-voice(string, bool);
+    callback clear-persona-voice();
+    callback save-persona-voice(int, int);
+}
+
+// Server image/voice capabilities and the local defaults used when composing
+// requests. Provider/model/device selection itself still lives in the server's
+// own .env file.
+export global MediaStore {
+    in-out property <bool> image-enabled: false;
+    in-out property <bool> image-mock: false;
+    in-out property <string> image-provider: "";
+    in-out property <string> image-device: "";
+    in-out property <string> image-model: "";
+    in-out property <string> image-status: "尚未读取服务器图片能力";
+    in-out property <int> image-width: 256;
+    in-out property <int> image-height: 256;
+    in-out property <bool> image-allow-tool: false;
+
+    in-out property <bool> voice-enabled: false;
+    in-out property <bool> voice-mock: false;
+    in-out property <string> voice-provider: "";
+    in-out property <string> voice-model: "";
+    in-out property <string> voice-status: "尚未读取服务器语音能力";
+    in-out property <bool> voice-reference-enabled: false;
+    in-out property <bool> voice-auto-play: false;
+    in-out property <int> voice-preset-index: 0;
+    in-out property <int> voice-speed-percent: 100;
+
+    in property <bool> busy: false;
+
+    callback save-image-settings(int, int, bool);
+    callback save-voice-settings(bool, int, int);
+    callback refresh-capabilities();
 }
 
 // Remote endpoint shown and edited in the settings server tab.
@@ -59,6 +105,7 @@ export global ServerStore {
     in-out property <string> url: "";
     in-out property <string> token: "";
     in property <string> status: "尚未连接";
+    in property <string> account: "";
     in property <string> version: "";
     in property <string> config-path: "";
     in property <bool> busy: false;
@@ -71,20 +118,18 @@ export global ServerStore {
 // Show/hide the in-window settings overlay.
 export global SettingsStore {
     in-out property <bool> visible: false;
+    // Selected settings tab: 0 basic, 1 character, 2 image, 3 voice, 4 server.
+    in-out property <int> tab: 0;
 }
 
-// First-run dialog. Mode 0 creates a new character through the server CLI,
-// mode 1 connects an existing character with a token.
+// First-run dialog. It connects an existing user account with its user token.
 export global FirstRunStore {
     in-out property <bool> visible: false;
-    in-out property <int> mode: 0;
     in-out property <string> server-url: "http://127.0.0.1:8000";
     in-out property <string> token: "";
-    in-out property <string> name: "";
     in property <bool> busy: false;
     in property <string> error: "";
 
-    callback create(string, string);
-    callback add(string, string, string);
+    callback add(string, string);
     callback skip();
 }

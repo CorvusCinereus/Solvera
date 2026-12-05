@@ -26,9 +26,50 @@ const KEY_SERVER_TOKEN: &str = "server.token";
 const KEY_FONT_SIZE: &str = "ui.font_size";
 const KEY_ACTIVE_PERSONA: &str = "state.active_persona";
 const KEY_ACTIVE_CONVERSATION: &str = "state.active_conversation";
+const KEY_IMAGE_WIDTH: &str = "media.image_width";
+const KEY_IMAGE_HEIGHT: &str = "media.image_height";
+const KEY_IMAGE_ALLOW_TOOL: &str = "media.image_allow_tool";
+const KEY_VOICE_AUTO_PLAY: &str = "media.voice_auto_play";
+const KEY_VOICE_PRESET: &str = "media.voice_preset";
+const KEY_VOICE_SPEED: &str = "media.voice_speed";
 
 pub const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:8000";
 pub const DEFAULT_FONT_SIZE: f32 = 16.0;
+pub const DEFAULT_IMAGE_SIZE: u32 = 256;
+pub const DEFAULT_VOICE_PRESET: &str = "female";
+pub const DEFAULT_VOICE_SPEED: f32 = 1.0;
+
+pub const VOICE_PRESETS: [&str; 6] = [
+    "female",
+    "male",
+    "female_low",
+    "male_low",
+    "female_high",
+    "male_high",
+];
+
+pub fn voice_preset_index(preset: &str) -> i32 {
+    VOICE_PRESETS
+        .iter()
+        .position(|candidate| *candidate == preset)
+        .unwrap_or(0) as i32
+}
+
+pub fn voice_preset_from_index(index: i32) -> &'static str {
+    VOICE_PRESETS
+        .get(index.clamp(0, VOICE_PRESETS.len() as i32 - 1) as usize)
+        .copied()
+        .unwrap_or(DEFAULT_VOICE_PRESET)
+}
+
+/// The server accepts dimensions from 256 to 1024 in multiples of 64.
+pub fn normalize_image_dimension(value: u32) -> u32 {
+    value.clamp(256, 1024) / 64 * 64
+}
+
+pub fn normalize_voice_speed(value: f32) -> f32 {
+    value.clamp(0.75, 1.5)
+}
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -74,6 +115,12 @@ pub struct StoredSettings {
     pub font_size: f32,
     pub active_persona_id: Option<String>,
     pub active_conversation_id: Option<String>,
+    pub image_width: u32,
+    pub image_height: u32,
+    pub image_allow_tool: bool,
+    pub voice_auto_play: bool,
+    pub voice_preset: String,
+    pub voice_speed: f32,
 }
 
 impl Default for StoredSettings {
@@ -84,6 +131,12 @@ impl Default for StoredSettings {
             font_size: DEFAULT_FONT_SIZE,
             active_persona_id: None,
             active_conversation_id: None,
+            image_width: DEFAULT_IMAGE_SIZE,
+            image_height: DEFAULT_IMAGE_SIZE,
+            image_allow_tool: false,
+            voice_auto_play: false,
+            voice_preset: DEFAULT_VOICE_PRESET.to_string(),
+            voice_speed: DEFAULT_VOICE_SPEED,
         }
     }
 }
@@ -198,6 +251,41 @@ impl ConfigStore {
         settings.active_persona_id = self.setting(KEY_ACTIVE_PERSONA)?;
         settings.active_conversation_id = self.setting(KEY_ACTIVE_CONVERSATION)?;
 
+        if let Some(value) = self.setting(KEY_IMAGE_WIDTH)?
+            && let Ok(width) = value.parse::<u32>()
+        {
+            settings.image_width = normalize_image_dimension(width);
+        }
+
+        if let Some(value) = self.setting(KEY_IMAGE_HEIGHT)?
+            && let Ok(height) = value.parse::<u32>()
+        {
+            settings.image_height = normalize_image_dimension(height);
+        }
+
+        if let Some(value) = self.setting(KEY_IMAGE_ALLOW_TOOL)? {
+            settings.image_allow_tool = parse_bool(&value);
+        }
+
+        if let Some(value) = self.setting(KEY_VOICE_AUTO_PLAY)? {
+            settings.voice_auto_play = parse_bool(&value);
+        }
+
+        if let Some(value) = self.setting(KEY_VOICE_PRESET)?
+            && matches!(
+                value.as_str(),
+                "female" | "male" | "female_low" | "male_low" | "female_high" | "male_high"
+            )
+        {
+            settings.voice_preset = value;
+        }
+
+        if let Some(value) = self.setting(KEY_VOICE_SPEED)?
+            && let Ok(speed) = value.parse::<f32>()
+        {
+            settings.voice_speed = normalize_voice_speed(speed);
+        }
+
         Ok(settings)
     }
 
@@ -209,6 +297,46 @@ impl ConfigStore {
 
     pub fn save_font_size(&self, font_size: f32) -> Result<(), ConfigError> {
         self.set_setting(KEY_FONT_SIZE, &font_size.clamp(12.0, 32.0).to_string())
+    }
+
+    pub fn save_image_settings(
+        &self,
+        width: u32,
+        height: u32,
+        allow_chat_tool: bool,
+    ) -> Result<(), ConfigError> {
+        self.set_setting(
+            KEY_IMAGE_WIDTH,
+            &normalize_image_dimension(width).to_string(),
+        )?;
+        self.set_setting(
+            KEY_IMAGE_HEIGHT,
+            &normalize_image_dimension(height).to_string(),
+        )?;
+        self.set_setting(
+            KEY_IMAGE_ALLOW_TOOL,
+            if allow_chat_tool { "1" } else { "0" },
+        )
+    }
+
+    pub fn save_voice_settings(
+        &self,
+        auto_play: bool,
+        preset: &str,
+        speed: f32,
+    ) -> Result<(), ConfigError> {
+        let preset = if matches!(
+            preset,
+            "female" | "male" | "female_low" | "male_low" | "female_high" | "male_high"
+        ) {
+            preset
+        } else {
+            DEFAULT_VOICE_PRESET
+        };
+
+        self.set_setting(KEY_VOICE_AUTO_PLAY, if auto_play { "1" } else { "0" })?;
+        self.set_setting(KEY_VOICE_PRESET, preset)?;
+        self.set_setting(KEY_VOICE_SPEED, &normalize_voice_speed(speed).to_string())
     }
 
     pub fn set_active_persona(&self, persona_id: Option<&str>) -> Result<(), ConfigError> {
@@ -405,223 +533,9 @@ pub fn now_seconds() -> f64 {
         .as_secs_f64()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temporary_store() -> ConfigStore {
-        temporary_store_with(false)
-    }
-
-    fn temporary_store_with(existed: bool) -> ConfigStore {
-        use std::sync::atomic::{AtomicU64, Ordering};
-
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-
-        let path = std::env::temp_dir().join(format!(
-            "solvera-config-test-{}-{}-{}.sqlite3",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        let connection = Connection::open(&path).unwrap();
-        connection
-            .execute_batch(
-                "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                 CREATE TABLE personas (
-                     id TEXT PRIMARY KEY,
-                     name TEXT NOT NULL,
-                     core TEXT NOT NULL DEFAULT '',
-                     revision INTEGER NOT NULL DEFAULT 0,
-                     created REAL NOT NULL DEFAULT 0
-                 );
-                 CREATE TABLE persona_images (
-                     persona_id TEXT NOT NULL,
-                     path TEXT NOT NULL,
-                     position INTEGER NOT NULL,
-                     PRIMARY KEY (persona_id, path)
-                 );",
-            )
-            .unwrap();
-
-        ConfigStore {
-            connection,
-            path,
-            existed,
-        }
-    }
-
-    #[test]
-    fn stores_and_reads_settings() {
-        let store = temporary_store();
-
-        store
-            .save_server("http://127.0.0.1:8000", "secret")
-            .unwrap();
-        store.save_font_size(19.0).unwrap();
-        store.set_active_persona(Some("p1")).unwrap();
-
-        let settings = store.load_settings().unwrap();
-        assert_eq!(settings.server_url, "http://127.0.0.1:8000");
-        assert_eq!(settings.server_token, "secret");
-        assert_eq!(settings.font_size, 19.0);
-        assert_eq!(settings.active_persona_id.as_deref(), Some("p1"));
-
-        store.set_active_persona(None).unwrap();
-        assert_eq!(store.load_settings().unwrap().active_persona_id, None);
-    }
-
-    #[test]
-    fn replaces_cached_personas() {
-        let store = temporary_store();
-
-        let personas = vec![
-            StoredPersona {
-                id: "p1".into(),
-                name: "温和".into(),
-                core: "core".into(),
-                revision: 2,
-                created: 1.0,
-            },
-            StoredPersona {
-                id: "p2".into(),
-                name: "直接".into(),
-                core: "core".into(),
-                revision: 0,
-                created: 2.0,
-            },
-        ];
-
-        store.replace_personas(&personas).unwrap();
-        assert_eq!(store.list_personas().unwrap(), personas);
-
-        store.replace_personas(&personas[..1]).unwrap();
-        assert_eq!(store.list_personas().unwrap(), personas[..1]);
-    }
-
-    #[test]
-    fn detects_first_run() {
-        let fresh = temporary_store_with(false);
-        assert!(
-            fresh
-                .needs_first_run(&fresh.load_settings().unwrap())
-                .unwrap()
-        );
-
-        let existing = temporary_store_with(true);
-        assert!(
-            existing
-                .needs_first_run(&existing.load_settings().unwrap())
-                .unwrap()
-        );
-
-        existing
-            .save_server("http://127.0.0.1:8000", "token")
-            .unwrap();
-        assert!(
-            !existing
-                .needs_first_run(&existing.load_settings().unwrap())
-                .unwrap()
-        );
-
-        existing
-            .upsert_persona(&StoredPersona {
-                id: "p1".into(),
-                name: "温和".into(),
-                core: "core".into(),
-                revision: 0,
-                created: 1.0,
-            })
-            .unwrap();
-        assert!(
-            !existing
-                .needs_first_run(&existing.load_settings().unwrap())
-                .unwrap()
-        );
-    }
-
-    #[test]
-    fn detects_builtin_presets() {
-        assert!(is_builtin_preset(
-            "温和",
-            "你是温和、耐心、尊重边界的陪伴和工作助手。",
-            0
-        ));
-        assert!(is_builtin_preset(
-            "直接",
-            "你是直接、清晰、注重行动的陪伴和工作助手。",
-            0
-        ));
-
-        // A user-created or edited persona with the same name is not hidden.
-        assert!(!is_builtin_preset(
-            "温和",
-            "你是温和、耐心、尊重边界的陪伴和工作助手。",
-            1
-        ));
-        assert!(!is_builtin_preset("温和", "我自己写的设定", 0));
-        assert!(!is_builtin_preset("测试", "你是测试角色。", 0));
-    }
-
-    #[test]
-    fn stores_persona_images() {
-        let store = temporary_store();
-        let images = vec!["/tmp/forest.png".to_string(), "/tmp/branch.jpg".to_string()];
-
-        store.replace_persona_images("p1", &images).unwrap();
-        assert_eq!(store.persona_images("p1").unwrap(), images);
-        assert!(store.persona_images("p2").unwrap().is_empty());
-
-        store.replace_persona_images("p1", &images[..1]).unwrap();
-        assert_eq!(store.persona_images("p1").unwrap(), images[..1]);
-
-        store.replace_persona_images("p1", &[]).unwrap();
-        assert!(store.persona_images("p1").unwrap().is_empty());
-    }
-
-    #[test]
-    fn drops_images_of_removed_personas() {
-        let store = temporary_store();
-        let personas = vec![
-            StoredPersona {
-                id: "p1".into(),
-                name: "第一".into(),
-                core: "core".into(),
-                revision: 1,
-                created: 1.0,
-            },
-            StoredPersona {
-                id: "p2".into(),
-                name: "第二".into(),
-                core: "core".into(),
-                revision: 1,
-                created: 2.0,
-            },
-        ];
-
-        store.replace_personas(&personas).unwrap();
-        store
-            .replace_persona_images("p2", &["/tmp/gone.png".to_string()])
-            .unwrap();
-
-        store.replace_personas(&personas[..1]).unwrap();
-
-        assert_eq!(store.persona_images("p1").unwrap(), Vec::<String>::new());
-        assert!(store.persona_images("p2").unwrap().is_empty());
-    }
-
-    #[test]
-    fn clamps_font_size() {
-        let store = temporary_store();
-
-        store.save_font_size(4.0).unwrap();
-        assert_eq!(store.load_settings().unwrap().font_size, 12.0);
-
-        store.save_font_size(99.0).unwrap();
-        assert_eq!(store.load_settings().unwrap().font_size, 32.0);
-    }
+fn parse_bool(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
 }

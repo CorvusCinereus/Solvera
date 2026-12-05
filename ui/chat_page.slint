@@ -4,9 +4,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { AppConfigManager } from "config.slint";
+import { MediaStore } from "store.slint";
 import { ListView } from "std-widgets.slint";
 
-export struct ChatHistory { seq: int, role: string, content: string, streaming: bool }
+export struct ChatHistory {
+    seq: int,
+    role: string,
+    content: string,
+    streaming: bool,
+    run-id: string,
+    image: image,
+    has-image: bool,
+    image-id: string,
+    image-status: string,
+    voice-available: bool,
+    voice-busy: bool,
+}
 
 component LoadingSpinner inherits Rectangle {
     in property <bool> active: true;
@@ -39,6 +52,12 @@ export component ChatPage inherits Rectangle {
     property <string> message;
     // 用户按下发送按钮时触发（回车只换行）
     callback send_message(string);
+    // 把输入框内容作为文生图提示词提交给服务器
+    callback generate_image(string);
+    // 下载服务端已生成的 PNG
+    callback download_image(string);
+    // 请求服务器合成并播放某条助手回复
+    callback play_voice(string);
 
     // 对话历史
     in-out property <[ChatHistory]> histories: [];
@@ -53,6 +72,16 @@ export component ChatPage inherits Rectangle {
     function send_current_message() {
         if (!root.busy && root.message != "") {
             root.send_message(root.message);
+
+            root.follow-bottom = true;
+            root.request_scroll_to_bottom();
+            root.message = "";
+        }
+    }
+
+    function generate_current_image() {
+        if (!root.busy && root.message != "") {
+            root.generate_image(root.message);
 
             root.follow-bottom = true;
             root.request_scroll_to_bottom();
@@ -110,36 +139,127 @@ export component ChatPage inherits Rectangle {
                 }
 
                 for data in histories: Rectangle {
+                    property <bool> is-image: data.role == "image";
+                    property <bool> waiting: data.streaming && data.content == "" && !is-image;
+                    property <bool> has-image: data.has-image;
+                    property <bool> show-voice: MediaStore.voice-enabled && data.role == "assistant" && data.voice-available;
+                    property <bool> show-status: is-image && data.image-status != "";
+
                     // 行高跟着气泡走，底部留出消息之间的间距
                     height: bubble.height + 8px;
 
                     bubble := Rectangle {
-                        // 首段内容到达前显示加载动画，而不是黑色光标
-                        property <bool> waiting: data.streaming && data.content == "";
-
                         // 用户消息靠右，助手消息靠左；左右留白避开滚动条
                         x: data.role == "user" ? parent.width - self.width - 10px : 10px;
                         // 宽度随内容自适应，但不超过列表宽度的 70%；等待时留出转圈的位置
-                        width: self.waiting ? 56px : min(parent.width * 0.7, bubble-text.preferred-width + 24px);
-                        // 高度按文字换行后的实际高度计算，等待时至少容纳加载动画
-                        height: max(bubble-text.preferred-height, self.waiting ? 20px : 0px) + 20px;
+                        width: is-image ? min(parent.width * 0.7, 320px) : (waiting ? 56px : min(parent.width * 0.7, max(bubble-text.preferred-width + 24px, show-voice ? 150px : 0px)));
+                        // 高度由气泡内的内容决定，等待时至少容纳加载动画
+                        height: max(bubble-layout.preferred-height + 20px, waiting ? 40px : 0px);
                         border-radius: 12px;
                         background: data.role == "user" ? #4C7DF0 : #EDF1F7;
 
-                        bubble-text := Text {
-                            visible: !bubble.waiting;
+                        bubble-layout := VerticalLayout {
                             x: 12px;
                             y: 10px;
                             width: parent.width - 24px;
-                            text: data.content;
-                            wrap: word-wrap;
-                            color: data.role == "user" ? white : #1F2933;
-                            font-size: AppConfigManager.config.font-size;
+                            spacing: 6px;
+
+                            bubble-text := Text {
+                                visible: !waiting && data.content != "";
+                                text: data.content;
+                                wrap: word-wrap;
+                                color: data.role == "user" ? white : #1F2933;
+                                font-size: AppConfigManager.config.font-size;
+                            }
+
+                            if has-image: Rectangle {
+                                height: 180px;
+                                border-radius: 8px;
+                                background: #DFE5EE;
+                                clip: true;
+
+                                Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: data.image;
+                                    image-fit: contain;
+                                }
+                            }
+
+                            if is-image && !has-image: Rectangle {
+                                height: 54px;
+                                border-radius: 8px;
+                                background: #DFE5EE;
+
+                                LoadingSpinner {
+                                    active: data.streaming;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                            }
+
+                            if show-status: HorizontalLayout {
+                                height: 18px;
+
+                                Text {
+                                    text: data.image-status;
+                                    font-size: max(10px, AppConfigManager.config.font-size - 3px);
+                                    color: #5D6B7A;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+
+                                if has-image: Rectangle {
+                                    width: 74px;
+                                    height: 18px;
+                                    border-radius: 5px;
+                                    background: download-touch.has-hover ? #D8E4F7 : transparent;
+
+                                    Text {
+                                        text: "下载 PNG";
+                                        font-size: max(10px, AppConfigManager.config.font-size - 3px);
+                                        color: #2D5FB8;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    download-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.download_image(data.image-id);
+                                        }
+                                    }
+                                }
+                            }
+
+                            if show-voice: Rectangle {
+                                height: 26px;
+                                width: 112px;
+                                border-radius: 13px;
+                                background: voice-touch.has-hover ? #D8E4F7 : #E1EAF8;
+
+                                Text {
+                                    text: data.voice-busy ? "合成中…" : "▶ 朗读语音";
+                                    font-size: max(10px, AppConfigManager.config.font-size - 2px);
+                                    color: #2D5FB8;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                voice-touch := TouchArea {
+                                    enabled: !data.voice-busy;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.play_voice(data.run-id);
+                                    }
+                                }
+                            }
                         }
 
                         LoadingSpinner {
-                            visible: bubble.waiting;
-                            active: bubble.waiting;
+                            visible: waiting;
+                            active: waiting;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                         }
@@ -209,6 +329,30 @@ export component ChatPage inherits Rectangle {
                             } else if (position.y + self.y > parent.height - 20px) {
                                 scroll-offset-y = min(0px, max(parent.height - self.height, parent.height - position.y - 20px));
                             }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: AppConfigManager.config.font-size * 3 + 18px;
+                    height: AppConfigManager.config.font-size + 24px;
+                    cross-axis-self-alignment: end;
+                    border-radius: 10px;
+                    background: root.busy ? #E4E9F1 : (image-touch.pressed ? #D5E1F7 : (image-touch.has-hover ? #E6EEFB : #EDF2FA));
+
+                    Text {
+                        text: "生图";
+                        font-size: AppConfigManager.config.font-size;
+                        color: root.busy ? #98A4B3 : #2D5FB8;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    image-touch := TouchArea {
+                        enabled: !root.busy;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.generate_current_image();
                         }
                     }
                 }

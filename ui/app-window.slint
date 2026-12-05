@@ -18,6 +18,7 @@ export {
     PersonaItem,
     SessionStore,
     PersonaStore,
+    MediaStore,
     ServerStore,
     SettingsStore,
     FirstRunStore,
@@ -95,10 +96,15 @@ export component AppWindow inherits Window {
     // Avatar of the active persona; the built-in asset is used when unset.
     in-out property <image> character-image;
     in-out property <bool> has-character-image: false;
+    // True while a configured avatar is still being decoded.
+    in-out property <bool> character-image-loading: false;
     // Animated avatars are ticked from Rust; the timer is stopped for stills.
     in-out property <bool> avatar-animating: false;
 
     callback send_message(string);
+    callback generate_image(string);
+    callback download_image(string);
+    callback speak_run(string, bool);
     callback avatar-animation-tick();
 
     Timer {
@@ -124,10 +130,15 @@ export component AppWindow inherits Window {
 
         character_page := CharacterPage {
             width: show_character_panel ? character_page_width : 70px;
+            // The avatar height follows the page width, so the page's implicit
+            // maximum would otherwise lock the window height when collapsed.
+            // Allow it to stretch to the full window height instead.
+            max-height: 100000px; // effectively unbounded
             background: #F7F9FC;
             show <=> show_character_panel;
             character-image: root.character-image;
             has-character-image: root.has-character-image;
+            image-loading: root.character-image-loading;
 
             animate width {
                 duration: is_dragging ? 0ms : 100ms;
@@ -183,6 +194,15 @@ export component AppWindow inherits Window {
                     send_message(message) => {
                         root.send_message(message);
                     }
+                    generate_image(prompt) => {
+                        root.generate_image(prompt);
+                    }
+                    download_image(image_id) => {
+                        root.download_image(image_id);
+                    }
+                    play_voice(run_id) => {
+                        root.speak_run(run_id, false);
+                    }
                 }
             }
         }
@@ -195,7 +215,9 @@ export component AppWindow inherits Window {
         max-height: min(root.height * 0.8, 480px);
     }
 
-    if SettingsStore.visible: SettingPage { }
+    if SettingsStore.visible: SettingPage {
+        current-id <=> SettingsStore.tab;
+    }
 
     first_run_dialog := FirstRunDialog {
         visible: FirstRunStore.visible;

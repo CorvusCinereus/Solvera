@@ -5,11 +5,10 @@
 
 //! Voice endpoints: transcription, voice runs and speech synthesis.
 //!
-//! These are the transport-level hooks for the voice mode. The chat UI does
-//! not call them yet; see `chat::ChatMode::Voice`.
+//! The chat UI synthesizes completed replies and can bind an authorized
+//! reference WAV to a persona. Audio plays through `crate::media`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::{ApiClient, ApiError, Run};
 
@@ -21,6 +20,14 @@ pub struct VoiceCapabilities {
     pub provider: Option<String>,
     #[serde(default)]
     pub mock: bool,
+    #[serde(default)]
+    pub asr_model: Option<String>,
+    #[serde(default)]
+    pub tts_model: Option<String>,
+    #[serde(default)]
+    pub asr_device: Option<String>,
+    #[serde(default)]
+    pub tts_device: Option<String>,
     #[serde(default)]
     pub input_format: Option<String>,
     #[serde(default)]
@@ -39,6 +46,8 @@ pub struct VoiceCapabilities {
     pub min_reference_seconds: Option<f32>,
     #[serde(default)]
     pub max_reference_seconds: Option<f32>,
+    #[serde(default)]
+    pub max_reference_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -49,6 +58,28 @@ pub struct Transcription {
     pub language: Option<String>,
     #[serde(default)]
     pub duration_seconds: Option<f32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PersonaVoice {
+    #[serde(default)]
+    pub voice: String,
+    #[serde(default)]
+    pub speed: f32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct VoiceReferenceStatus {
+    #[serde(default)]
+    pub has_reference: bool,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub reference_text: Option<String>,
+    #[serde(default)]
+    pub duration_seconds: Option<f32>,
+    #[serde(default)]
+    pub updated: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,12 +188,12 @@ impl ApiClient {
         &self,
         persona_id: &str,
         request: &VoicePresetRequest,
-    ) -> Result<Value, ApiError> {
+    ) -> Result<PersonaVoice, ApiError> {
         self.patch_json(&format!("/personas/{persona_id}/voice"), request)
             .await
     }
 
-    pub async fn persona_voice(&self, persona_id: &str) -> Result<Value, ApiError> {
+    pub async fn persona_voice(&self, persona_id: &str) -> Result<PersonaVoice, ApiError> {
         self.get_json(&format!("/personas/{persona_id}/voice"))
             .await
     }
@@ -176,17 +207,23 @@ impl ApiClient {
         &self,
         persona_id: &str,
         request: &VoiceReferenceRequest,
-    ) -> Result<Value, ApiError> {
+    ) -> Result<VoiceReferenceStatus, ApiError> {
         self.post_json(&format!("/personas/{persona_id}/voice/reference"), request)
             .await
     }
 
-    pub async fn voice_reference(&self, persona_id: &str) -> Result<Value, ApiError> {
+    pub async fn voice_reference(
+        &self,
+        persona_id: &str,
+    ) -> Result<VoiceReferenceStatus, ApiError> {
         self.get_json(&format!("/personas/{persona_id}/voice/reference"))
             .await
     }
 
-    pub async fn delete_voice_reference(&self, persona_id: &str) -> Result<Value, ApiError> {
+    pub async fn delete_voice_reference(
+        &self,
+        persona_id: &str,
+    ) -> Result<VoiceReferenceStatus, ApiError> {
         self.delete_json(&format!("/personas/{persona_id}/voice/reference"))
             .await
     }
