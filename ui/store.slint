@@ -37,6 +37,11 @@ export global PersonaStore {
     in-out property <string> edit-name: "";
     in-out property <string> edit-core: "";
     in-out property <int> edit-revision: 0;
+    // File names of the local avatar images configured for `edit-id`.
+    in-out property <[string]> edit-images: [];
+    // Picture currently shown for `edit-id` (the default asset when not set).
+    in-out property <image> edit-preview;
+    in-out property <bool> edit-preview-available: false;
     in-out property <string> new-name: "";
     in-out property <string> new-core: "你是一个乐于助人的角色。";
     in property <bool> busy: false;
@@ -45,6 +50,8 @@ export global PersonaStore {
     callback save-persona(string, string, string, int);
     callback create-persona(string, string);
     callback refresh-personas();
+    callback choose-persona-images();
+    callback clear-persona-images();
 }
 
 // Remote endpoint shown and edited in the settings server tab.

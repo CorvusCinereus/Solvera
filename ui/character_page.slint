@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { CharacterAvatar } from "avatar.slint";
 import { AppConfigManager } from "config.slint";
 import { SessionItem, SessionStore, SettingsStore } from "store.slint";
 import { ListView } from "std-widgets.slint";
@@ -100,14 +101,21 @@ component SessionRow inherits Rectangle {
 
 export component CharacterPage inherits Rectangle {
     in-out property <bool> show;
+    in property <image> character-image;
+    in property <bool> has-character-image: false;
 
     VerticalLayout {
         padding: 5px;
         padding-bottom: 15px;
 
-        Image {
-            vertical-alignment: ImageVerticalAlignment.top;
-            source: @image-url("assets/test_character.svg");
+        // Keep a square area so tall portraits cannot push the session list
+        // out of the panel.
+        CharacterAvatar {
+            width: parent.width;
+            height: parent.width;
+            image-fit: contain;
+            source-image: root.character-image;
+            has-source-image: root.has-character-image;
 
             TouchArea {
                 clicked => {

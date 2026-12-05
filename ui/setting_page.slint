@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { CharacterAvatar } from "avatar.slint";
 import { StyledButton } from "button.slint";
 import { AppConfigManager } from "config.slint";
 import {
@@ -256,6 +257,97 @@ component CharacterConfig inherits VerticalLayout {
             enabled: !PersonaStore.busy && PersonaStore.edit-id != "";
             clicked => {
                 PersonaStore.save-persona(PersonaStore.edit-id, PersonaStore.edit-name, PersonaStore.edit-core, PersonaStore.edit-revision);
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: #E5E9F0;
+    }
+
+    Text {
+        text: "角色图片";
+        font-size: AppConfigManager.config.font-size;
+        color: #47525F;
+    }
+
+    Hint {
+        text: "未设置时显示内置默认图。支持 PNG、JPEG、SVG 和 GIF，GIF 动图会自动播放；可一次选择多张，每次启动随机显示其中一张。再次选择会替换当前列表。";
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        Rectangle {
+            width: 84px;
+            height: 84px;
+            border-radius: 12px;
+            background: #F2F5FA;
+            border-width: 1px;
+            border-color: #E1E6EE;
+            clip: true;
+
+            CharacterAvatar {
+                width: parent.width;
+                height: parent.height;
+                image-fit: contain;
+                source-image: PersonaStore.edit-preview;
+                has-source-image: PersonaStore.edit-preview-available;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                StyledButton {
+                    text: "选择图片…";
+                    enabled: PersonaStore.edit-id != "";
+                    clicked => {
+                        PersonaStore.choose-persona-images();
+                    }
+                }
+
+                StyledButton {
+                    text: "恢复默认";
+                    enabled: PersonaStore.edit-images.length > 0;
+                    clicked => {
+                        PersonaStore.clear-persona-images();
+                    }
+                }
+            }
+
+            Text {
+                text: PersonaStore.edit-images.length == 0 ? "当前使用默认图片" : "已选择 \{PersonaStore.edit-images.length} 张图片";
+                font-size: max(10px, AppConfigManager.config.font-size - 3px);
+                color: #7A8694;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    Rectangle {
+        visible: PersonaStore.edit-images.length > 0;
+        height: min(78px, 22px * PersonaStore.edit-images.length);
+        border-radius: 10px;
+        background: #F7F9FC;
+        border-width: 1px;
+        border-color: #E1E6EE;
+        clip: true;
+
+        ListView {
+            for image in PersonaStore.edit-images: Text {
+                text: image;
+                x: 10px;
+                width: parent.width - 20px;
+                height: 22px;
+                vertical-alignment: center;
+                font-size: max(10px, AppConfigManager.config.font-size - 3px);
+                color: #47525F;
+                overflow: elide;
             }
         }
     }

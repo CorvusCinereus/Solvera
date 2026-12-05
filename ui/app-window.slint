@@ -92,6 +92,9 @@ export component AppWindow inherits Window {
     in-out property <[ChatHistory]> histories;
     in-out property <bool> busy: false;
     in-out property <int> stream-tick: 0;
+    // Avatar of the active persona; the built-in asset is used when unset.
+    in-out property <image> character-image;
+    in-out property <bool> has-character-image: false;
 
     callback send_message(string);
 
@@ -112,6 +115,8 @@ export component AppWindow inherits Window {
             width: show_character_panel ? character_page_width : 70px;
             background: #F7F9FC;
             show <=> show_character_panel;
+            character-image: root.character-image;
+            has-character-image: root.has-character-image;
 
             animate width {
                 duration: is_dragging ? 0ms : 100ms;

@@ -19,7 +19,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 const APP_DIR_NAME: &str = "Solvera";
 const DATABASE_FILE_NAME: &str = "config.sqlite3";
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const KEY_SERVER_URL: &str = "server.url";
 const KEY_SERVER_TOKEN: &str = "server.token";
@@ -147,6 +147,12 @@ impl ConfigStore {
                  core     TEXT NOT NULL DEFAULT '',
                  revision INTEGER NOT NULL DEFAULT 0,
                  created  REAL NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS persona_images (
+                 persona_id TEXT NOT NULL,
+                 path       TEXT NOT NULL,
+                 position   INTEGER NOT NULL,
+                 PRIMARY KEY (persona_id, path)
              );",
         )?;
 
@@ -284,6 +290,54 @@ impl ConfigStore {
             )?;
         }
 
+        // Drop avatars of personas the server no longer knows about.
+        transaction.execute(
+            "DELETE FROM persona_images
+             WHERE persona_id NOT IN (SELECT id FROM personas)",
+            [],
+        )?;
+
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Local avatar images configured for a persona, in selection order.
+    pub fn persona_images(&self, persona_id: &str) -> Result<Vec<String>, ConfigError> {
+        let mut statement = self.connection.prepare(
+            "SELECT path
+             FROM persona_images
+             WHERE persona_id=?1
+             ORDER BY position ASC, rowid ASC",
+        )?;
+
+        let paths = statement
+            .query_map(params![persona_id], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(paths)
+    }
+
+    /// Replace the persona's avatar images. An empty list restores the
+    /// built-in default picture.
+    pub fn replace_persona_images(
+        &self,
+        persona_id: &str,
+        paths: &[String],
+    ) -> Result<(), ConfigError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM persona_images WHERE persona_id=?1",
+            params![persona_id],
+        )?;
+
+        for (position, path) in paths.iter().enumerate() {
+            transaction.execute(
+                "INSERT OR IGNORE INTO persona_images (persona_id, path, position)
+                 VALUES (?1, ?2, ?3)",
+                params![persona_id, path, position as i64],
+            )?;
+        }
+
         transaction.commit()?;
         Ok(())
     }
@@ -384,6 +438,12 @@ mod tests {
                      core TEXT NOT NULL DEFAULT '',
                      revision INTEGER NOT NULL DEFAULT 0,
                      created REAL NOT NULL DEFAULT 0
+                 );
+                 CREATE TABLE persona_images (
+                     persona_id TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     position INTEGER NOT NULL,
+                     PRIMARY KEY (persona_id, path)
                  );",
             )
             .unwrap();
@@ -505,6 +565,53 @@ mod tests {
         ));
         assert!(!is_builtin_preset("温和", "我自己写的设定", 0));
         assert!(!is_builtin_preset("测试", "你是测试角色。", 0));
+    }
+
+    #[test]
+    fn stores_persona_images() {
+        let store = temporary_store();
+        let images = vec!["/tmp/forest.png".to_string(), "/tmp/branch.jpg".to_string()];
+
+        store.replace_persona_images("p1", &images).unwrap();
+        assert_eq!(store.persona_images("p1").unwrap(), images);
+        assert!(store.persona_images("p2").unwrap().is_empty());
+
+        store.replace_persona_images("p1", &images[..1]).unwrap();
+        assert_eq!(store.persona_images("p1").unwrap(), images[..1]);
+
+        store.replace_persona_images("p1", &[]).unwrap();
+        assert!(store.persona_images("p1").unwrap().is_empty());
+    }
+
+    #[test]
+    fn drops_images_of_removed_personas() {
+        let store = temporary_store();
+        let personas = vec![
+            StoredPersona {
+                id: "p1".into(),
+                name: "第一".into(),
+                core: "core".into(),
+                revision: 1,
+                created: 1.0,
+            },
+            StoredPersona {
+                id: "p2".into(),
+                name: "第二".into(),
+                core: "core".into(),
+                revision: 1,
+                created: 2.0,
+            },
+        ];
+
+        store.replace_personas(&personas).unwrap();
+        store
+            .replace_persona_images("p2", &["/tmp/gone.png".to_string()])
+            .unwrap();
+
+        store.replace_personas(&personas[..1]).unwrap();
+
+        assert_eq!(store.persona_images("p1").unwrap(), Vec::<String>::new());
+        assert!(store.persona_images("p2").unwrap().is_empty());
     }
 
     #[test]

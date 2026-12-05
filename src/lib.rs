@@ -13,6 +13,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
     api::ApiClient,
+    avatar::AvatarState,
     config::{ConfigStore, StoredPersona},
     state::ChatTarget,
 };
@@ -33,6 +34,8 @@ pub struct Solvera {
     personas: Arc<Mutex<Vec<StoredPersona>>>,
     /// Cache mirroring the current persona's conversations.
     sessions: Arc<Mutex<Vec<SessionItem>>>,
+    /// Image chosen for each persona during this run.
+    avatar: Arc<Mutex<AvatarState>>,
 
     /// True while a run is streaming, so a second send cannot queue up.
     busy: Arc<AtomicBool>,
@@ -104,6 +107,7 @@ impl Solvera {
             target: Arc::new(Mutex::new(target)),
             personas: Arc::new(Mutex::new(personas)),
             sessions: Arc::new(Mutex::new(Vec::new())),
+            avatar: Arc::new(Mutex::new(AvatarState::default())),
             busy: Arc::new(AtomicBool::new(false)),
             first_run: Cell::new(first_run),
             clipboard: std::cell::RefCell::new(None),
@@ -131,6 +135,7 @@ impl Solvera {
         Self::bind_send_message(this.clone());
         Self::bind_session_callbacks(this.clone());
         Self::bind_settings_callbacks(this.clone());
+        Self::bind_avatar_callbacks(this.clone());
         Self::bind_first_run_callbacks(this.clone());
 
         if !this.first_run.get() {
@@ -190,6 +195,8 @@ impl Solvera {
         self.ui
             .global::<SessionStore>()
             .set_persona_name(SharedString::from(name));
+
+        self.refresh_avatar_for(active_id.as_deref());
     }
 
     pub(crate) fn api(&self) -> ApiClient {
@@ -229,6 +236,7 @@ impl Solvera {
 }
 
 pub mod api;
+mod avatar;
 pub mod chat;
 mod config;
 mod first_run;

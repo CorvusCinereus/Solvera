@@ -19,7 +19,11 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
     AppWindow, ChatHistory, FirstRunStore, PersonaItem, PersonaStore, ServerStore, SessionItem,
-    SessionStore, Solvera, api::ApiClient, config::now_seconds, state::ChatTarget,
+    SessionStore, Solvera,
+    api::ApiClient,
+    avatar::{AvatarState, apply_avatar},
+    config::{ConfigStore, now_seconds},
+    state::ChatTarget,
 };
 
 /// How many messages the chat page keeps after loading a long conversation.
@@ -129,6 +133,7 @@ impl Solvera {
         let target = Arc::clone(&this.target);
         let personas = Arc::clone(&this.personas);
         let sessions = Arc::clone(&this.sessions);
+        let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
 
         this.ui.global::<SessionStore>().set_loading(true);
@@ -137,7 +142,7 @@ impl Solvera {
             let result = fetch_bootstrap(&client, &store, &target).await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &personas, &sessions, &target, result);
+                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
             });
         });
     }
@@ -218,6 +223,7 @@ impl Solvera {
         let target = Arc::clone(&this.target);
         let personas = Arc::clone(&this.personas);
         let sessions = Arc::clone(&this.sessions);
+        let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
 
         this.ui.global::<SessionStore>().set_loading(true);
@@ -244,7 +250,7 @@ impl Solvera {
             .await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &personas, &sessions, &target, result);
+                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
                 if let Ok(sessions) = sessions.lock()
                     && let Some(session) = sessions.iter().find(|session| session.active)
                 {
@@ -267,6 +273,7 @@ impl Solvera {
         let target = Arc::clone(&this.target);
         let personas = Arc::clone(&this.personas);
         let sessions = Arc::clone(&this.sessions);
+        let avatar = Arc::clone(&this.avatar);
         let ui = this.ui.as_weak();
         let current = this.target_snapshot().conversation_id;
 
@@ -289,7 +296,7 @@ impl Solvera {
             .await;
 
             let _ = ui.upgrade_in_event_loop(move |ui| {
-                apply_bootstrap(&ui, &personas, &sessions, &target, result);
+                apply_bootstrap(&ui, &store, &personas, &sessions, &target, &avatar, result);
             });
         });
     }
@@ -448,9 +455,11 @@ async fn fetch_bootstrap(
 
 fn apply_bootstrap(
     ui: &AppWindow,
+    store: &Mutex<ConfigStore>,
     personas_cache: &Arc<Mutex<Vec<crate::config::StoredPersona>>>,
     sessions_cache: &Arc<Mutex<Vec<SessionItem>>>,
     target: &Arc<Mutex<ChatTarget>>,
+    avatar_state: &Mutex<AvatarState>,
     result: Result<BootstrapData, String>,
 ) {
     let server = ui.global::<ServerStore>();
@@ -476,6 +485,7 @@ fn apply_bootstrap(
                 .unwrap_or_default();
 
             apply_personas(ui, &data.personas, &active_id, target.persona_id.as_deref());
+            apply_avatar(ui, store, avatar_state, data.active_persona.as_deref());
 
             {
                 let session_store = ui.global::<SessionStore>();

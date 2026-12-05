@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
+// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
+// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Character picture with the built-in fallback shown when the persona has no
+// local images configured.
+export component CharacterAvatar inherits Image {
+    in property <image> source-image;
+    in property <bool> has-source-image: false;
+
+    source: root.has-source-image ? root.source-image : @image-url("assets/test_character.svg");
+}
