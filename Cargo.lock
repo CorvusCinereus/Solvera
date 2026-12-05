@@ -5264,6 +5264,7 @@ dependencies = [
  "arboard",
  "dirs",
  "futures-util",
+ "image",
  "reqwest",
  "rfd",
  "rusqlite",

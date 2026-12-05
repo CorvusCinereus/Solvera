@@ -459,7 +459,7 @@ fn apply_bootstrap(
     personas_cache: &Arc<Mutex<Vec<crate::config::StoredPersona>>>,
     sessions_cache: &Arc<Mutex<Vec<SessionItem>>>,
     target: &Arc<Mutex<ChatTarget>>,
-    avatar_state: &Mutex<AvatarState>,
+    avatar_state: &Arc<Mutex<AvatarState>>,
     result: Result<BootstrapData, String>,
 ) {
     let server = ui.global::<ServerStore>();

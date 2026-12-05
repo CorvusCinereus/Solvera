@@ -95,8 +95,19 @@ export component AppWindow inherits Window {
     // Avatar of the active persona; the built-in asset is used when unset.
     in-out property <image> character-image;
     in-out property <bool> has-character-image: false;
+    // Animated avatars are ticked from Rust; the timer is stopped for stills.
+    in-out property <bool> avatar-animating: false;
 
     callback send_message(string);
+    callback avatar-animation-tick();
+
+    Timer {
+        interval: 16ms;
+        running: root.avatar-animating;
+        triggered => {
+            root.avatar-animation-tick();
+        }
+    }
 
     public function show_message(type: string, content: string) {
         MessageBoxManager.content = content;
