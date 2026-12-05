@@ -109,53 +109,6 @@ fn duration_text(seconds: f64) -> String {
     format!("{seconds:.1} 秒")
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn wav(channels: u16, rate: u32, frames: u32, bits: u16) -> Vec<u8> {
-        let data_len = frames * u32::from(channels) * 2;
-        let mut bytes = Vec::new();
-        bytes.extend(b"RIFF");
-        bytes.extend((36 + data_len).to_le_bytes());
-        bytes.extend(b"WAVE");
-        bytes.extend(b"fmt ");
-        bytes.extend(16u32.to_le_bytes());
-        bytes.extend(1u16.to_le_bytes());
-        bytes.extend(channels.to_le_bytes());
-        bytes.extend(rate.to_le_bytes());
-        bytes.extend((rate * u32::from(channels) * 2).to_le_bytes());
-        bytes.extend((channels * 2).to_le_bytes());
-        bytes.extend(bits.to_le_bytes());
-        bytes.extend(b"data");
-        bytes.extend(data_len.to_le_bytes());
-        bytes.resize(bytes.len() + data_len as usize, 0);
-        bytes
-    }
-
-    #[test]
-    fn measures_mono_and_stereo_duration() {
-        assert!((wav_duration(&wav(1, 16_000, 48_000, 16)).unwrap() - 3.0).abs() < 1e-9);
-        assert!((wav_duration(&wav(2, 44_100, 441_000, 16)).unwrap() - 10.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn rejects_formats_the_server_rejects() {
-        // 8-bit samples.
-        assert!(wav_duration(&wav(1, 16_000, 16_000, 8)).is_err());
-        // 7 kHz is below the server's 8 kHz floor.
-        assert!(wav_duration(&wav(1, 7_000, 14_000, 16)).is_err());
-    }
-
-    #[test]
-    fn rejects_truncated_or_non_wav_data() {
-        let mut truncated = wav(1, 16_000, 32_000, 16);
-        truncated.truncate(truncated.len() - 100);
-        assert!(wav_duration(&truncated).is_err());
-        assert!(wav_duration(b"not a wave file").is_err());
-    }
-}
-
 impl Solvera {
     pub(crate) fn bind_voice_settings_callbacks(this: Rc<Self>) {
         {

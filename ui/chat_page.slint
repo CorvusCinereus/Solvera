@@ -145,8 +145,9 @@ export component ChatPage inherits Rectangle {
                     property <bool> show-voice: MediaStore.voice-enabled && data.role == "assistant" && data.voice-available;
                     property <bool> show-status: is-image && data.image-status != "";
 
-                    // 行高跟着气泡走，底部留出消息之间的间距
-                    height: bubble.height + 8px;
+                    // 行高跟着气泡走，底部留出消息之间的间距；间距要够大，
+                    // 否则气泡底部的“下载 PNG / 朗读语音”按钮会贴到下一条消息
+                    height: bubble.height + 18px;
 
                     bubble := Rectangle {
                         // 用户消息靠右，助手消息靠左；左右留白避开滚动条
@@ -154,15 +155,19 @@ export component ChatPage inherits Rectangle {
                         // 宽度随内容自适应，但不超过列表宽度的 70%；等待时留出转圈的位置
                         width: is-image ? min(parent.width * 0.7, 320px) : (waiting ? 56px : min(parent.width * 0.7, max(bubble-text.preferred-width + 24px, show-voice ? 150px : 0px)));
                         // 高度由气泡内的内容决定，等待时至少容纳加载动画
-                        height: max(bubble-layout.preferred-height + 20px, waiting ? 40px : 0px);
+                        height: max(bubble-layout.preferred-height + 24px, waiting ? 40px : 0px);
                         border-radius: 12px;
                         background: data.role == "user" ? #4C7DF0 : #EDF1F7;
 
                         bubble-layout := VerticalLayout {
                             x: 12px;
-                            y: 10px;
+                            y: 12px;
                             width: parent.width - 24px;
-                            spacing: 6px;
+                            // 高度绑定到自身内容高度，不再跟随气泡高度。
+                            // 否则气泡高度 ↔ 布局高度互相依赖，Slint 会退回一个偏小的
+                            // 高度，导致底部的“下载 PNG / 朗读语音”按钮溢出气泡。
+                            height: self.preferred-height;
+                            spacing: 8px;
 
                             bubble-text := Text {
                                 visible: !waiting && data.content != "";
@@ -187,14 +192,27 @@ export component ChatPage inherits Rectangle {
                             }
 
                             if is-image && !has-image: Rectangle {
-                                height: 54px;
+                                // 与加载完成后的图片区同高，图片到达时行高不变，
+                                // 避免列表在重排过程中出现上下重叠
+                                height: 180px;
                                 border-radius: 8px;
                                 background: #DFE5EE;
 
                                 LoadingSpinner {
+                                    visible: data.streaming;
                                     active: data.streaming;
                                     x: (parent.width - self.width) / 2;
                                     y: (parent.height - self.height) / 2;
+                                }
+
+                                // 生成失败或取消后不再显示静止的转圈
+                                Text {
+                                    visible: !data.streaming;
+                                    text: "图片不可用";
+                                    font-size: max(10px, AppConfigManager.config.font-size - 2px);
+                                    color: #7A8694;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
                                 }
                             }
 

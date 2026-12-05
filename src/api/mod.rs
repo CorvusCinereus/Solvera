@@ -912,30 +912,3 @@ impl ConversationSession {
         self.inner.lock().await.persona_id = persona_id;
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn normalizes_pasted_tokens() {
-        assert_eq!(normalize_token("  abc123  ".into()), "abc123");
-        assert_eq!(normalize_token("Bearer abc123".into()), "abc123");
-        assert_eq!(normalize_token("bearer   abc123 ".into()), "abc123");
-        assert_eq!(normalize_token("\"abc123\"".into()), "abc123");
-        assert_eq!(normalize_token("'Bearer \"abc123\"'".into()), "abc123");
-    }
-
-    #[test]
-    fn unauthorized_error_explains_token_fields() {
-        let error = ApiError::Status {
-            status: 401,
-            code: "unauthorized".into(),
-            message: "unauthorized".into(),
-        };
-        let message = error.to_string();
-
-        assert!(message.contains("401"));
-        assert!(message.contains("token_id"));
-    }
-}

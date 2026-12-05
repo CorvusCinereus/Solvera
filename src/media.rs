@@ -47,13 +47,20 @@ fn release_watcher(image_id: &str) {
     }
 }
 
+/// True while the placeholder should keep spinning: the job is queued,
+/// running, or finished but its PNG has not been downloaded yet. Failed and
+/// cancelled jobs show a static "unavailable" note instead.
+fn image_pending(status: &str) -> bool {
+    !matches!(status, "failed" | "cancelled" | "interrupted")
+}
+
 /// Build the row shown for an image task in the conversation.
 pub(crate) fn image_row(seq: i32, task: &ImageTask) -> ChatHistory {
     ChatHistory {
         seq,
         role: SharedString::from("image"),
         content: SharedString::from(task.prompt.clone()),
-        streaming: !task.is_terminal(),
+        streaming: image_pending(&task.status),
         run_id: SharedString::from(task.run_id.clone().unwrap_or_default()),
         image: SlintImage::default(),
         has_image: false,
@@ -191,7 +198,8 @@ pub(crate) fn watch_image(
             if current.status != last_status {
                 last_status = current.status.clone();
                 let label = current.status_label();
-                let streaming = !current.is_terminal();
+                // Keep the spinner while a completed job is still downloading.
+                let streaming = image_pending(&current.status);
                 let message = current.error_text();
 
                 let ui_for_status = ui.clone();
@@ -286,9 +294,12 @@ pub(crate) fn play_wav(bytes: Vec<u8>) -> Result<(), String> {
 
 /// A compact timestamp used in generated download names.
 pub(crate) fn download_name(image_id: &str) -> String {
+    // Take characters, not bytes: a server-provided id with non-ASCII content
+    // must not panic on a slice boundary.
+    let short_id: String = image_id.chars().take(8).collect();
+
     format!(
-        "solvera-image-{}-{}.png",
+        "solvera-image-{}-{short_id}.png",
         (now_seconds() as i64).max(0),
-        &image_id[..image_id.len().min(8)]
     )
 }
