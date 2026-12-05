@@ -58,6 +58,7 @@ export global ServerStore {
 
     callback save(string, string);
     callback test(string, string);
+    callback copy-token();
 }
 
 // Show/hide the in-window settings overlay.
@@ -65,16 +66,18 @@ export global SettingsStore {
     in-out property <bool> visible: false;
 }
 
-// First-run dialog that creates the initial persona.
+// First-run dialog. Mode 0 creates a new character through the server CLI,
+// mode 1 connects an existing character with a token.
 export global FirstRunStore {
     in-out property <bool> visible: false;
+    in-out property <int> mode: 0;
     in-out property <string> server-url: "http://127.0.0.1:8000";
     in-out property <string> token: "";
     in-out property <string> name: "";
-    in-out property <string> core: "你是一个温柔、善于倾听的陪伴型角色。";
     in property <bool> busy: false;
     in property <string> error: "";
 
-    callback submit(string, string, string, string);
+    callback create(string, string);
+    callback add(string, string, string);
     callback skip();
 }

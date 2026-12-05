@@ -8,6 +8,7 @@ license = "GPL-3.0-only"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+arboard = { version = "3.7.0", default-features = false }
 dirs = "6.0.0"
 futures-util = "0.3.34"
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }

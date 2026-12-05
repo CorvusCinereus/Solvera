@@ -48,6 +48,15 @@ impl Solvera {
 
         {
             let weak = Rc::downgrade(&this);
+            this.ui.global::<ServerStore>().on_copy_token(move || {
+                if let Some(this) = weak.upgrade() {
+                    this.copy_token();
+                }
+            });
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
             this.ui
                 .global::<PersonaStore>()
                 .on_select_persona(move |persona_id| {
@@ -146,6 +155,34 @@ impl Solvera {
         }
 
         Self::bootstrap(this);
+    }
+
+    fn copy_token(&self) {
+        let token = self.ui.global::<ServerStore>().get_token().to_string();
+
+        if token.trim().is_empty() {
+            self.show_message("warning", "用户令牌为空，无法复制。");
+            return;
+        }
+
+        let mut clipboard = self.clipboard.borrow_mut();
+
+        if clipboard.is_none() {
+            match arboard::Clipboard::new() {
+                Ok(new_clipboard) => *clipboard = Some(new_clipboard),
+                Err(error) => {
+                    self.show_message("error", format!("无法访问剪贴板: {error}"));
+                    return;
+                }
+            }
+        }
+
+        if let Some(clipboard) = clipboard.as_mut() {
+            match clipboard.set_text(token) {
+                Ok(()) => self.show_message("information", "用户令牌已复制到剪贴板。"),
+                Err(error) => self.show_message("error", format!("复制失败: {error}")),
+            }
+        }
     }
 
     fn test_server(&self, url: String, token: String) {

@@ -38,6 +38,8 @@ pub struct Solvera {
     busy: Arc<AtomicBool>,
     /// Set when this launch has no usable account/character yet.
     first_run: Cell<bool>,
+    /// Kept alive so the copied token stays on the clipboard on X11.
+    clipboard: std::cell::RefCell<Option<arboard::Clipboard>>,
 }
 
 impl Solvera {
@@ -104,6 +106,7 @@ impl Solvera {
             sessions: Arc::new(Mutex::new(Vec::new())),
             busy: Arc::new(AtomicBool::new(false)),
             first_run: Cell::new(first_run),
+            clipboard: std::cell::RefCell::new(None),
         });
 
         Ok(app)
@@ -229,6 +232,7 @@ pub mod api;
 pub mod chat;
 mod config;
 mod first_run;
+mod server_cli;
 pub mod session;
 mod settings;
 mod state;

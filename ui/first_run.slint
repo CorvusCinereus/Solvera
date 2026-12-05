@@ -6,7 +6,7 @@
 import { StyledButton } from "button.slint";
 import { AppConfigManager } from "config.slint";
 import { FirstRunStore } from "store.slint";
-import { LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 
 component FieldLabel inherits Text {
     font-size: max(10px, AppConfigManager.config.font-size - 1px);
@@ -17,6 +17,36 @@ component FieldHint inherits Text {
     font-size: max(10px, AppConfigManager.config.font-size - 2px);
     color: #7A8694;
     wrap: word-wrap;
+}
+
+component ModeTab inherits Rectangle {
+    in property <string> text;
+    in property <int> id;
+    in-out property <int> current_id;
+
+    height: AppConfigManager.config.font-size + 20px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    background: id == current_id ? #4C7DF0 : (tab-touch.has-hover ? #E3E8F0 : #EEF2F7);
+
+    Text {
+        text: text;
+        font-size: max(10px, AppConfigManager.config.font-size - 1px);
+        font-weight: 600;
+        color: id == current_id ? white : #47525F;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    tab-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            current_id = id;
+            FirstRunStore.error = "";
+        }
+    }
+
+    animate background { duration: 120ms; }
 }
 
 // A full-window modal card. A PopupWindow is a separate OS window whose
@@ -35,7 +65,7 @@ export component FirstRunDialog inherits Rectangle {
 
     card := Rectangle {
         width: min(560px, parent.width - 40px);
-        height: min(600px, parent.height - 40px);
+        height: min(580px, parent.height - 40px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
 
@@ -48,21 +78,32 @@ export component FirstRunDialog inherits Rectangle {
         ScrollView {
             VerticalLayout {
                 padding: 24px;
-                spacing: 8px;
+                spacing: 10px;
 
                 Text {
-                    text: "创建你的第一个角色";
+                    text: "开始使用 Solvera";
                     font-size: AppConfigManager.config.font-size + 6px;
                     font-weight: 600;
                     color: #1F2933;
                 }
 
                 FieldHint {
-                    text: "Solvera 需要连接账号并创建至少一个角色后才能开始对话。角色名称和设定会保存在本地配置中。";
+                    text: "Solvera 需要连接账号并有一个角色后才能开始对话。请选择创建新角色，或连接已有角色。";
                 }
 
-                FieldHint {
-                    text: "令牌请填写 create-user 输出中的 token 字段，不是 token_id。";
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    ModeTab {
+                        text: "创建角色";
+                        current_id <=> FirstRunStore.mode;
+                    }
+
+                    ModeTab {
+                        id: 1;
+                        text: "添加已有角色";
+                        current_id <=> FirstRunStore.mode;
+                    }
                 }
 
                 FieldLabel {
@@ -74,34 +115,56 @@ export component FirstRunDialog inherits Rectangle {
                     placeholder-text: "http://127.0.0.1:8000";
                 }
 
-                FieldLabel {
-                    text: "用户令牌";
+                if FirstRunStore.mode == 0: VerticalLayout {
+                    spacing: 10px;
+
+                    FieldHint {
+                        text: "将在本机运行服务端的 create-user 命令，并自动读取、保存输出的 token。需要能访问服务端的 Solvera_server 目录。";
+                    }
+
+                    FieldLabel {
+                        text: "角色名称";
+                    }
+
+                    LineEdit {
+                        text <=> FirstRunStore.name;
+                        placeholder-text: "例如：小助手";
+                    }
+
+                    FieldHint {
+                        text: "角色设定会使用默认描述，连接成功后可在“设置 → 角色”中修改。";
+                    }
                 }
 
-                LineEdit {
-                    text <=> FirstRunStore.token;
-                    placeholder-text: "create-user 输出中的 token（不是 token_id）";
-                    input-type: password;
-                }
+                if FirstRunStore.mode == 1: VerticalLayout {
+                    spacing: 10px;
 
-                FieldLabel {
-                    text: "角色名称";
-                }
+                    FieldHint {
+                        text: "角色名称需要与服务器上已有的角色一致；如果找不到，会在该账号下创建同名角色。";
+                    }
 
-                LineEdit {
-                    text <=> FirstRunStore.name;
-                    placeholder-text: "例如：小助手";
-                }
+                    FieldLabel {
+                        text: "角色名称";
+                    }
 
-                FieldLabel {
-                    text: "角色设定";
-                }
+                    LineEdit {
+                        text <=> FirstRunStore.name;
+                        placeholder-text: "例如：小助手";
+                    }
 
-                TextEdit {
-                    text <=> FirstRunStore.core;
-                    placeholder-text: "描述角色的性格、说话方式和背景设定";
-                    wrap: word-wrap;
-                    height: 110px;
+                    FieldLabel {
+                        text: "用户令牌";
+                    }
+
+                    LineEdit {
+                        text <=> FirstRunStore.token;
+                        placeholder-text: "create-user 输出中的 token（不是 token_id）";
+                        input-type: password;
+                    }
+
+                    FieldHint {
+                        text: "令牌原文只显示一次。客户端会自动去掉粘贴进来的 Bearer 前缀和引号。";
+                    }
                 }
 
                 Text {
@@ -116,19 +179,29 @@ export component FirstRunDialog inherits Rectangle {
                     spacing: 8px;
 
                     StyledButton {
-                        text: FirstRunStore.busy ? "正在创建…" : "创建角色";
-                        enabled: !FirstRunStore.busy && FirstRunStore.token != "" && FirstRunStore.name != "" && FirstRunStore.server-url != "";
+                        horizontal-stretch: 0;
+                        text: FirstRunStore.busy ? (FirstRunStore.mode == 0 ? "正在创建…" : "正在连接…") : (FirstRunStore.mode == 0 ? "创建并连接" : "保存并连接");
+                        enabled: !FirstRunStore.busy && FirstRunStore.name != "" && FirstRunStore.server-url != "" && (FirstRunStore.mode == 0 || FirstRunStore.token != "");
                         clicked => {
-                            FirstRunStore.submit(FirstRunStore.server-url, FirstRunStore.token, FirstRunStore.name, FirstRunStore.core);
+                            if (FirstRunStore.mode == 0) {
+                                FirstRunStore.create(FirstRunStore.server-url, FirstRunStore.name);
+                            } else {
+                                FirstRunStore.add(FirstRunStore.server-url, FirstRunStore.name, FirstRunStore.token);
+                            }
                         }
                     }
 
                     StyledButton {
+                        horizontal-stretch: 0;
                         text: "稍后设置";
                         enabled: !FirstRunStore.busy;
                         clicked => {
                             FirstRunStore.skip();
                         }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
                     }
                 }
             }

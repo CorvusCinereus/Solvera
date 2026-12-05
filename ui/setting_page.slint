@@ -304,7 +304,7 @@ component ServerConfig inherits VerticalLayout {
     }
 
     Hint {
-        text: "用户令牌填 create-user 输出中的 token 字段（不是 token_id），令牌原文只显示一次。";
+        text: "用户令牌填 create-user 输出中的 token 字段（不是 token_id），令牌原文只显示一次，可用右侧按钮复制。";
     }
 
     Text {
@@ -324,9 +324,24 @@ component ServerConfig inherits VerticalLayout {
         color: #47525F;
     }
 
-    LineEdit {
-        text <=> ServerStore.token;
-        placeholder-text: "create-user 输出中的 token（不是 token_id）";
+    HorizontalLayout {
+        spacing: 8px;
+
+        LineEdit {
+            text <=> ServerStore.token;
+            placeholder-text: "create-user 输出中的 token（不是 token_id）";
+            input-type: password;
+            horizontal-stretch: 1;
+        }
+
+        StyledButton {
+            text: "复制";
+            width: AppConfigManager.config.font-size * 3 + 30px;
+            enabled: ServerStore.token != "";
+            clicked => {
+                ServerStore.copy-token();
+            }
+        }
     }
 
     HorizontalLayout {
