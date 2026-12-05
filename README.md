@@ -9,6 +9,7 @@ Solvera 是面向陪伴、Coding 与日常工作的独立 Python Agent 服务端
 - [已实现的范围](#已实现的范围)
 - [本地环境现状](#本地环境现状)
 - [Windows 快速启动](#windows-快速启动)
+- [统一管理 CLI](#统一管理-cli)
 - [一个端口供整个 Agent 系统调用](#一个端口供整个-agent-系统调用)
 - [无付费调用的演示模式](#无付费调用的演示模式)
 - [配置参数总表](#配置参数总表)
@@ -187,6 +188,106 @@ $env:VOICE_PROVIDER="disabled"
 
 `create-user` 对同一用户名只增加新令牌，不重置其人格和记忆。令牌不在网页持久保存，也不放在 URL 中。模型 Key 与用户令牌是不同凭据，模型 Key 不发送给浏览器。
 
+也可以使用下方[统一管理 CLI](#统一管理-cli)完成同样的操作，并附带角色创建、图像/语音开关和服务器启动。
+
+## 统一管理 CLI
+
+根目录的 `solvera.py` 汇总常用本机操作，读写与服务器相同的 `AGENT_DATA_DIR` 和 `.env`。直接运行且不带子命令时，会打开一个无额外依赖的交互式 TUI 菜单：
+
+```powershell
+.\.venv\Scripts\python.exe solvera.py
+# 或显式打开
+.\.venv\Scripts\python.exe solvera.py tui
+```
+
+```bash
+.venv/bin/python solvera.py
+```
+
+TUI 包含账号、角色、图像生成、语音生成、模型下载/预热、启动服务器和配置查看；使用 ↑/↓ 或 j/k 移动，Enter 确认，数字键快速选择，q/Esc 返回或退出。需要脚本化或远程执行时，继续使用下方子命令。
+
+Windows 命令行帮助：
+
+```powershell
+.\.venv\Scripts\python.exe solvera.py --help
+```
+
+Linux/macOS 使用：
+
+```bash
+.venv/bin/python solvera.py --help
+```
+
+激活虚拟环境后也可以直接写 `python solvera.py ...`。
+
+### 账号与角色
+
+```powershell
+# 创建账号；终端会输出 token，请私下保存
+.\.venv\Scripts\python.exe solvera.py create-user alice
+.\.venv\Scripts\python.exe solvera.py list-users
+
+# 为 alice 添加角色；省略 --core 时使用通用默认设定
+.\.venv\Scripts\python.exe solvera.py create-persona alice 小满 --core "你是温和、简洁的陪伴助手。"
+.\.venv\Scripts\python.exe solvera.py create-persona alice 工程师 --core-file persona.txt
+.\.venv\Scripts\python.exe solvera.py list-personas alice
+```
+
+`create-user` 对已有用户名只追加新 token，不重置人格和记忆。新账号自动带有「温和」「直接」两个示例人格；`create-persona` 用于添加自己的角色，`--core-file` 适合较长的设定文本。账号名和 `user_id` 都可以作为 `create-persona` / `list-personas` 的账号参数。角色直接写入同一个 SQLite，不需要先启动服务器；服务器已运行时创建后刷新网页即可看到。
+
+### 图像与语音开关
+
+```powershell
+# 真实 FLUX（默认）与纯 CPU 配置
+.\.venv\Scripts\python.exe solvera.py image on --provider flux --device cpu --dtype bf16
+# 不加载模型的模拟图像
+.\.venv\Scripts\python.exe solvera.py image on --provider mock
+.\.venv\Scripts\python.exe solvera.py image status
+.\.venv\Scripts\python.exe solvera.py image off
+
+# 真实本地语音（默认）
+.\.venv\Scripts\python.exe solvera.py voice on --provider local --asr-device cpu --tts-device cpu
+.\.venv\Scripts\python.exe solvera.py voice on --provider mock
+.\.venv\Scripts\python.exe solvera.py voice status
+.\.venv\Scripts\python.exe solvera.py voice off
+
+# 授权参考声音（VOICE_REFERENCE_ENABLED）
+.\.venv\Scripts\python.exe solvera.py voice reference on
+.\.venv\Scripts\python.exe solvera.py voice reference off
+.\.venv\Scripts\python.exe solvera.py voice reference status
+```
+
+这些命令只修改 `.env` 中的 provider 及相关设备值，不会安装可选依赖、下载模型权重或立即加载模型，需重启服务器后生效。`on` 默认选择 `flux` / `local`；缺少对应环境或权重时，服务端会明确报错，不会自动退回 mock。需要演示模式时显式使用 `--provider mock`。`voice on --reference` 可同时把 `VOICE_REFERENCE_ENABLED` 设为 `1`；之后使用 `voice reference off` 关闭。若启动终端已有同名环境变量，它会覆盖 `.env`，脚本会打印警告；请取消该变量或换一个终端。
+
+### 下载/预热模型权重
+
+```powershell
+# BGE 记忆门控：缺少时下载公共模型并生成本地参考缓存
+.\.venv\Scripts\python.exe solvera.py warm-memory-gate
+
+# FLUX 图像：允许下载缺失权重并实际加载检查；CPU 环境先设置 IMAGE_DEVICE=cpu
+.\.venv\Scripts\python.exe solvera.py warm-image-model --download --timeout 7200
+
+# 已有缓存时只检查本地 FLUX，不联网下载
+.\.venv\Scripts\python.exe solvera.py warm-image-model
+
+# 语音模型：验证并加载本机快照；该命令不下载权重
+.\.venv\Scripts\python.exe solvera.py warm-voice-models --model both
+```
+
+TUI 的「模型下载/预热」菜单提供同样的入口。语音权重来自本地快照或 `scripts/prepare_voice_models.py` 从归档提取；仓库不会通过该命令从网络自动下载语音模型。模型预热会实际加载大模型，期间可能占用较多内存，耗时也可能很长；建议先停止正在运行的服务。`warm-image-model --download` 只在该次检查中允许下载，下载后的默认缓存可供正式服务器使用。
+
+### 启动服务器与检查配置
+
+```powershell
+.\.venv\Scripts\python.exe solvera.py serve
+.\.venv\Scripts\python.exe solvera.py serve --host 0.0.0.0 --port 8000
+.\.venv\Scripts\python.exe solvera.py serve --create-user alice
+.\.venv\Scripts\python.exe solvera.py check
+```
+
+`serve` 等价于单进程 Uvicorn 启动，默认读取 `.env` 的 `SERVER_HOST` / `SERVER_PORT`，命令行 `--host` / `--port` 优先；`--create-user` 会在启动前创建账号并打印 token。按 Ctrl+C 停止。它不会像 `start_server.ps1` 一样自动创建 `.venv` 或安装依赖，首次使用仍应先按上文安装核心依赖。启动前会检查 data 目录单进程锁和端口占用；失败时会在 TUI 或终端显示具体原因（例如端口已被占用、同一数据目录已有服务运行），而不是只返回退出码。不要在同一 data 目录同时启动第二份服务。
+
 ## 一个端口供整个 Agent 系统调用
 
 默认 `127.0.0.1:8000`。如果 Agent 桌面端、其他程序或其他电脑需要连接这台服务器，在服务器上执行：
@@ -311,6 +412,8 @@ test -f .env || cp .env.example .env
 .venv/bin/python -m solvera_server create-user alice
 .venv/bin/python -m uvicorn solvera_server.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --timeout-graceful-shutdown 10
 ```
+
+也可以使用统一管理 CLI，例如 `.venv/bin/python solvera.py check` 与 `.venv/bin/python solvera.py serve`；两者读取同一 `.env` 和数据目录。
 
 `AGENT_DATA_DIR` 可以改为绝对路径。后台管理命令和服务必须使用相同的数据目录。启动检查用 `python -m solvera_server check`。Linux 的可选解释器路径使用 `.venv-image/bin/python` 与 `.venv-voice/bin/python`，不要照搬 Windows 的 Scripts/python.exe。
 
@@ -1016,6 +1119,8 @@ agent_server/
 ├── scripts/                 # 模型准备、独立冒烟测试、门控评测
 ├── tests/                   # 自动回归及合成评测夹具
 ├── requirements*.txt        # 核心与可选模型依赖
+├── solvera.py               # 统一本机管理 CLI：账号、角色、开关、模型预热、check、serve
+├── solvera_tui.py           # 无额外依赖的交互式终端管理界面
 ├── start.cmd                # Windows 启动入口
 ├── start_server.ps1         # Windows 配置、环境与启动脚本
 ├── pyproject.toml           # 包版本、依赖、静态资源
@@ -1132,7 +1237,7 @@ node scripts\smoke_web_voice.mjs
 
 | 功能 | 验证情况 |
 | --- | --- |
-| v0.6.0 回归测试 | 开发时 117 项全部通过；此处记录之前通过的测试，不意味着每次改配置后结果不变 |
+| v0.6.0 回归测试 | 开发时 128 项全部通过；此处记录之前通过的测试，不意味着每次改配置后结果不变 |
 | 单端口 HTTP 与 SDK | 真实 Uvicorn、临时账号和模拟模型，接口/SSE/图像/语音/绑定测试通过 |
 | 主页面交互 | Edge 无界面浏览器测试通过；旧 /voice-test 跳转、登录、语音输入、播放、授权和绑定切换 |
 | CPU 图像推理路径 | 小型随机 FLUX fixture 的 BF16、FP32 均生成有效 256×256 PNG；不代表训练模型画质 |

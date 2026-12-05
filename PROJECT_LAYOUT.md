@@ -70,6 +70,7 @@ agent_server/
 │   ├── test_images.py
 │   ├── test_voice.py
 │   ├── test_client.py
+│   ├── test_manage.py
 │   ├── test_algorithm_core.py
 │   ├── test_algorithm_text.py
 │   ├── test_algorithm_cli.py
@@ -80,6 +81,8 @@ agent_server/
 ├── requirements-image.txt           可选 FLUX
 ├── requirements-voice.txt           可选语音
 ├── pyproject.toml                   Python 包与资源配置
+├── solvera.py                       统一本机管理 CLI（账号、角色、图像/语音开关、启动）
+├── solvera_tui.py                   零依赖交互式终端管理界面
 ├── start.cmd                        Windows 双击/命令行入口
 ├── start_server.ps1                 PowerShell 环境与服务器启动
 ├── Dockerfile
@@ -280,14 +283,17 @@ GET /images/{id} / file → 前端轮询、预览、下载
 | `tests/test_images.py` | HTTP 图像任务、队列、取消、PNG、CPU/GPU worker 策略 |
 | `tests/test_voice.py` | 语音 Run、范围、PCM 校验、参考声音授权、人格绑定和解绑、SDK 音频格式 |
 | `tests/test_client.py` | Python SDK 请求重试、幂等、事件恢复、持久回答 |
+| `tests/test_manage.py` | 统一 CLI/TUI 的账号/角色创建、`.env` 开关、参考声音、模型预热命令注册、菜单导航和 CPU FLUX 精度校验 |
 | `tests/fixtures/memory_gate_eval.json` | 合成记忆门控评测样例 |
 
-这些自动测试使用临时数据库与模拟模型，不依赖正式用户数据。0.6.0 开发验证共 117 项通过。真实模型及浏览器测试由 scripts/ 中相应 smoke 脚本提供；随机小型 FLUX checkpoint 是设备链路测试，不表示真实 pretrained 模型画质。
+这些自动测试使用临时数据库与模拟模型，不依赖正式用户数据。0.6.0 开发验证共 128 项通过。真实模型及浏览器测试由 scripts/ 中相应 smoke 脚本提供；随机小型 FLUX checkpoint 是设备链路测试，不表示真实 pretrained 模型画质。
 
 ## 启动、部署与依赖配置
 
 | 文件 | 用途 |
 | --- | --- |
+| `solvera.py` | 统一本机管理 CLI：创建账号/角色、开关图像与语音、参考声音、BGE/FLUX/语音模型预热、`check` 和单进程 `serve`；与服务器共用 `.env` 和 `AGENT_DATA_DIR` |
+| `solvera_tui.py` | 零依赖交互式菜单：账号、角色、图像/语音/参考声音、模型下载/预热、服务器启动和配置查看；复用 `solvera.py` 的管理动作 |
 | `start.cmd` | Windows 启动包装，调用 start_server.ps1 |
 | `start_server.ps1` | 定位项目根、创建/检查 .venv、缺失时安装依赖、读取 .env、创建账号或启动单 Uvicorn 进程；-Test 执行单测 |
 | `.env.example` | 所有支持的配置变量和默认模板；安全示例，无真实密钥 |
@@ -359,6 +365,6 @@ data/                                AGENT_DATA_DIR（可配置）
 | 新增客户端语言或 SDK 功能 | solvera_server/client.py、examples/（或新客户端项目） | test_client.py、smoke_http.py |
 | 新增授权工具/设备协议 | tools.py、skills/、schemas.py、api.py | test_server.py、隔离设备测试 |
 | 数据库表、数据生命周期、隐私删除 | storage.py、对应 service；采用向后兼容迁移 | 从旧数据库复制到测试目录验证；不得直接重建生产库 |
-| 修改启动、端口、部署方式 | start_server.ps1、start.cmd、Dockerfile、compose.yaml、Caddyfile、config.py | 临时 data 目录启动、/health、本地/目标环境验证 |
+| 修改启动、端口、部署方式 | start_server.ps1、start.cmd、solvera.py、solvera_tui.py、Dockerfile、compose.yaml、Caddyfile、config.py | 临时 data 目录启动、/health、本地/目标环境验证 |
 
 开发时先确认本修改属于服务端、模型 worker、客户端还是运行配置，尽量不要跨越不相关层级。新增配置需要同时更新 config.py 与 .env.example；接口契约或数据表改变后更新 README、此结构文档与用例。服务端、SDK、网页之间共享 HTTP 契约，不要求其他 Agent 复制 SQLite 数据库和模型环境。
