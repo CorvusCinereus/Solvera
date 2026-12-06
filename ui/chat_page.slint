@@ -3,8 +3,12 @@
 // SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { AppConfigManager } from "config.slint";
-import { MediaStore } from "store.slint";
+import { MediaStore, ServerStore } from "store.slint";
+import { Theme } from "theme.slint";
+import { ButtonKind, CutCorner, StatusKind } from "types.slint";
+import { CutBox, Hatch } from "components/surfaces.slint";
+import { EfButton, EfState } from "components/controls.slint";
+import { Eyebrow, FieldText, PageHead } from "components/text.slint";
 import { ListView } from "std-widgets.slint";
 
 export struct ChatHistory {
@@ -21,29 +25,27 @@ export struct ChatHistory {
     voice-busy: bool,
 }
 
-component LoadingSpinner inherits Rectangle {
+// 生成中的机械指示：四个方块，黄色逐格前进。不做循环装饰之外的额外动画。
+component PulseBlocks inherits HorizontalLayout {
     in property <bool> active: true;
 
-    width: 18px;
-    height: 18px;
+    spacing: 3px;
+    alignment: center;
 
-    private property <angle> rotation: 0deg;
+    private property <int> tick: 0;
 
-    spinner := Image {
-        width: parent.width;
-        height: parent.height;
-        source: @image-url("assets/loading.svg");
-        transform-origin: { x: self.width / 2, y: self.height / 2 };
-        transform-rotation: root.rotation;
+    Timer {
+        interval: 120ms;
+        running: root.active && root.visible && !Theme.reduced-motion;
+        triggered => {
+            root.tick = Math.mod(root.tick + 1, 4);
+        }
     }
 
-    // 由 Slint 驱动静态 SVG 旋转，避免依赖浏览器/渲染器对 SVG 动画的支持。
-    Timer {
-        interval: 16ms;
-        running: root.active && root.visible;
-        triggered => {
-            root.rotation += 8deg;
-        }
+    for i in 4: Rectangle {
+        width: 8px;
+        height: 8px;
+        background: root.tick == i ? Theme.signal : Theme.chip;
     }
 }
 
@@ -66,8 +68,18 @@ export component ChatPage inherits Rectangle {
     // 每收到一个增量就加一，用来跟随最新内容滚动
     in property <int> stream-tick: 0;
 
+    background: Theme.paper;
+
     // 是否跟随最新内容滚动；用户向上翻阅后暂停，回到底部时恢复
     private property <bool> follow-bottom: true;
+
+    private property <length> max-scroll: Math.max(0px, chat_list.content-height - chat_list.height);
+    private property <length> thumb-height: root.max-scroll > 0px
+        ? Math.max(28px, chat_list.height * chat_list.height / Math.max(1px, chat_list.content-height))
+        : 28px;
+    private property <length> thumb-y: root.max-scroll > 0px
+        ? (-chat_list.content-y) / root.max-scroll * (chat_list.height - root.thumb-height)
+        : 0px;
 
     function send_current_message() {
         if (!root.busy && root.message != "") {
@@ -127,7 +139,20 @@ export component ChatPage inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 10px;
+        padding: 24px;
+        padding-bottom: 20px;
+        spacing: 14px;
+
+        PageHead {
+            eyebrow: "DIALOGUE";
+            title: "对话";
+            count: "\{root.histories.length} 条";
+
+            EfState {
+                text: root.busy ? "接收中" : "空闲";
+                kind: root.busy ? StatusKind.active : StatusKind.idle;
+            }
+        }
 
         Rectangle {
             vertical-stretch: 1;
@@ -138,187 +163,322 @@ export component ChatPage inherits Rectangle {
                     root.follow-bottom = self.content-y <= self.height - self.content-height + 50px;
                 }
 
-                for data in histories: Rectangle {
+                for data[i] in histories: Rectangle {
                     property <bool> is-image: data.role == "image";
+                    property <bool> is-user: data.role == "user";
                     property <bool> waiting: data.streaming && data.content == "" && !is-image;
                     property <bool> has-image: data.has-image;
                     property <bool> show-voice: MediaStore.voice-enabled && data.role == "assistant" && data.voice-available;
                     property <bool> show-status: is-image && data.image-status != "";
 
-                    // 行高跟着气泡走，底部留出消息之间的间距；间距要够大，
-                    // 否则气泡底部的“下载 PNG / 朗读语音”按钮会贴到下一条消息
-                    height: bubble.height + 18px;
+                    // 行高跟着气泡走，底部留出消息之间的间距。
+                    height: row-body.preferred-height + 20px;
 
-                    bubble := Rectangle {
+                    row-body := VerticalLayout {
                         // 用户消息靠右，助手消息靠左；左右留白避开滚动条
-                        x: data.role == "user" ? parent.width - self.width - 10px : 10px;
-                        // 宽度随内容自适应，但不超过列表宽度的 70%；等待时留出转圈的位置
-                        width: is-image ? min(parent.width * 0.7, 320px) : (waiting ? 56px : min(parent.width * 0.7, max(bubble-text.preferred-width + 24px, show-voice ? 150px : 0px)));
-                        // 高度由气泡内的内容决定，等待时至少容纳加载动画
-                        height: max(bubble-layout.preferred-height + 24px, waiting ? 40px : 0px);
-                        border-radius: 12px;
-                        background: data.role == "user" ? #4C7DF0 : #EDF1F7;
+                        x: is-user ? parent.width - self.width - 10px : 8px;
+                        width: is-image
+                            ? min(parent.width * 0.72, 320px)
+                            : min(parent.width * 0.74, max(bubble-text.preferred-width + (is-user ? 34px : 28px), show-voice || show-status ? 220px : (is-user ? 170px : 150px)));
+                        spacing: 5px;
 
-                        bubble-layout := VerticalLayout {
-                            x: 12px;
-                            y: 12px;
-                            width: parent.width - 24px;
-                            // 高度绑定到自身内容高度，不再跟随气泡高度。
-                            // 否则气泡高度 ↔ 布局高度互相依赖，Slint 会退回一个偏小的
-                            // 高度，导致底部的“下载 PNG / 朗读语音”按钮溢出气泡。
-                            height: self.preferred-height;
-                            spacing: 8px;
+                        // 元数据行：角色、真实序号。信息不是装饰。
+                        HorizontalLayout {
+                            height: Theme.fs-field + 6px;
+                            spacing: 6px;
 
-                            bubble-text := Text {
-                                visible: !waiting && data.content != "";
-                                text: data.content;
-                                wrap: word-wrap;
-                                color: data.role == "user" ? white : #1F2933;
-                                font-size: AppConfigManager.config.font-size;
+                            Eyebrow {
+                                caption: is-user ? "YOU" : (is-image ? "IMAGE" : "ASSISTANT");
+                                slash: true;
                             }
 
-                            if has-image: Rectangle {
-                                height: 180px;
-                                border-radius: 8px;
-                                background: #DFE5EE;
-                                clip: true;
-
-                                Image {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    source: data.image;
-                                    image-fit: contain;
-                                }
+                            Text {
+                                text: is-user ? "我" : (is-image ? "图片" : "助手");
+                                font-family: Theme.font-ui;
+                                font-size: Theme.fs-field;
+                                font-weight: 600;
+                                color: Theme.ink-2;
+                                vertical-alignment: center;
                             }
 
-                            if is-image && !has-image: Rectangle {
-                                // 与加载完成后的图片区同高，图片到达时行高不变，
-                                // 避免列表在重排过程中出现上下重叠
-                                height: 180px;
-                                border-radius: 8px;
-                                background: #DFE5EE;
-
-                                LoadingSpinner {
-                                    visible: data.streaming;
-                                    active: data.streaming;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                }
-
-                                // 生成失败或取消后不再显示静止的转圈
-                                Text {
-                                    visible: !data.streaming;
-                                    text: "图片不可用";
-                                    font-size: max(10px, AppConfigManager.config.font-size - 2px);
-                                    color: #7A8694;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 1px;
+                                background: Theme.rule;
                             }
 
-                            if show-status: HorizontalLayout {
-                                height: 18px;
+                            FieldText {
+                                text: "No." + (i < 9 ? "00" : (i < 99 ? "0" : "")) + "\{i + 1}";
+                            }
+                        }
 
-                                Text {
-                                    text: data.image-status;
-                                    font-size: max(10px, AppConfigManager.config.font-size - 3px);
-                                    color: #5D6B7A;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
+                        bubble := Rectangle {
+                            width: parent.width;
+                            // 布局自身已经包含 padding，不再额外加固定高度。
+                            height: bubble-layout.preferred-height;
+                            // 用户消息是浅灰纸条加一道左侧墨线，助手消息是白纸细线；
+                            // 不用整块黑底，长消息读起来更轻。
+                            background: is-user ? Theme.chip : Theme.panel;
+                            border-color: is-user ? Theme.ink : Theme.rule;
+                            border-width: 1px;
+
+                            if is-user: Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: 3px;
+                                height: parent.height;
+                                background: Theme.ink;
+                            }
+
+                            bubble-layout := VerticalLayout {
+                                padding: 12px;
+                                padding-left: is-user ? 15px : 12px;
+                                spacing: 8px;
+
+                                if waiting: HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: start;
+
+                                    PulseBlocks {
+                                        active: waiting;
+                                    }
+
+                                    Text {
+                                        text: "正在生成";
+                                        font-family: Theme.font-ui;
+                                        font-size: Theme.fs-field;
+                                        color: Theme.ink-2;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                bubble-text := Text {
+                                    visible: !waiting && data.content != "";
+                                    text: data.content;
+                                    wrap: word-wrap;
+                                    color: Theme.ink;
+                                    font-family: Theme.font-text;
+                                    font-size: Theme.fs;
+                                    line-height-factor: 1.55;
+                                    horizontal-alignment: left;
                                 }
 
                                 if has-image: Rectangle {
-                                    width: 74px;
-                                    height: 18px;
-                                    border-radius: 5px;
-                                    background: download-touch.has-hover ? #D8E4F7 : transparent;
+                                    height: 180px;
+                                    background: Theme.chip;
+                                    border-color: is-user ? Theme.ink : Theme.rule;
+                                    border-width: 1px;
+                                    clip: true;
+
+                                    Image {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: data.image;
+                                        image-fit: contain;
+                                    }
+                                }
+
+                                if is-image && !has-image: Rectangle {
+                                    // 与加载完成后的图片区同高，图片到达时行高不变，
+                                    // 避免列表在重排过程中出现上下重叠
+                                    height: 180px;
+                                    background: Theme.chip;
+                                    clip: true;
+
+                                    Hatch {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        opacity: 0.55;
+                                    }
+
+                                    VerticalLayout {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        alignment: center;
+                                        spacing: 8px;
+
+                                        PulseBlocks {
+                                            active: data.streaming;
+                                            visible: data.streaming;
+                                        }
+
+                                        Text {
+                                            visible: !data.streaming;
+                                            text: "图片不可用";
+                                            font-family: Theme.font-ui;
+                                            font-size: Theme.fs-field;
+                                            color: Theme.ink-2;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                if show-status: HorizontalLayout {
+                                    height: 26px;
+                                    spacing: 8px;
 
                                     Text {
-                                        text: "下载 PNG";
-                                        font-size: max(10px, AppConfigManager.config.font-size - 3px);
-                                        color: #2D5FB8;
+                                        text: data.image-status;
+                                        font-size: Theme.fs-field;
+                                        color: Theme.ink-2;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+
+                                    if has-image: Rectangle {
+                                        width: 92px;
+                                        height: 26px;
+                                        background: transparent;
+
+                                        CutBox {
+                                            fill: download-touch.has-hover ? Theme.signal : Theme.chip;
+                                            cut: 5px;
+                                            corner: CutCorner.br;
+                                        }
+
+                                        Text {
+                                            text: "下载 PNG";
+                                            x: 2px;
+                                            y: 0;
+                                            width: parent.width - 8px;
+                                            height: parent.height;
+                                            font-family: Theme.font-ui;
+                                            font-size: Theme.fs-field;
+                                            font-weight: 600;
+                                            color: Theme.ink;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        download-touch := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.download_image(data.image-id);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if show-voice: Rectangle {
+                                    height: 30px;
+                                    width: 128px;
+                                    background: transparent;
+
+                                    CutBox {
+                                        fill: voice-touch.has-hover ? Theme.signal : Theme.chip;
+                                        cut: 6px;
+                                        corner: CutCorner.br;
+                                        animate fill {
+                                            duration: Theme.press;
+                                            easing: Theme.ease;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: data.voice-busy ? "合成中…" : "▶ 朗读";
+                                        x: 2px;
+                                        y: 0;
+                                        width: parent.width - 8px;
+                                        height: parent.height;
+                                        font-family: Theme.font-ui;
+                                        font-size: Theme.fs-field;
+                                        font-weight: 600;
+                                        color: Theme.ink;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
 
-                                    download-touch := TouchArea {
+                                    voice-touch := TouchArea {
+                                        enabled: !data.voice-busy;
                                         mouse-cursor: pointer;
                                         clicked => {
-                                            root.download_image(data.image-id);
-                                        }
+                                            root.play_voice(data.run-id);
+                                        };
                                     }
                                 }
                             }
-
-                            if show-voice: Rectangle {
-                                height: 26px;
-                                width: 112px;
-                                border-radius: 13px;
-                                background: voice-touch.has-hover ? #D8E4F7 : #E1EAF8;
-
-                                Text {
-                                    text: data.voice-busy ? "合成中…" : "▶ 朗读语音";
-                                    font-size: max(10px, AppConfigManager.config.font-size - 2px);
-                                    color: #2D5FB8;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-
-                                voice-touch := TouchArea {
-                                    enabled: !data.voice-busy;
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.play_voice(data.run-id);
-                                    }
-                                }
-                            }
-                        }
-
-                        LoadingSpinner {
-                            visible: waiting;
-                            active: waiting;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
                         }
                     }
                 }
             }
-        }
 
-        // 输入框
-        Rectangle {
-            border-color: input.has-focus ? blue : grey;
-            border-radius: 10px;
-            border-width: 2px;
-
-            animate border-color {
-                duration: 150ms;
-                easing: ease-in-out;
+            // 列表右侧一条 3px 的 trace 色滚动条，和页面滚动保持一致。
+            Rectangle {
+                x: parent.width - 5px;
+                width: 3px;
+                y: root.thumb-y;
+                height: root.thumb-height;
+                background: Theme.trace;
+                opacity: root.max-scroll > 0px ? 0.45 : 0;
             }
 
-            HorizontalLayout {
-                spacing: 10px;
-                padding: 20px;
+            if root.histories.length == 0: Text {
+                text: "还没有消息。在下面输入第一句话，开始这段对话。";
+                width: parent.width - 120px;
+                font-family: Theme.font-text;
+                font-size: Theme.fs-small;
+                color: Theme.ink-2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                line-height-factor: 1.6;
+            }
+        }
+
+        // 输入区：白底细框，聚焦时换成墨色 2px。
+        Rectangle {
+            height: input-column.preferred-height + 24px;
+            background: Theme.panel;
+            border-color: input.has-focus ? Theme.ink : Theme.rule;
+            border-width: input.has-focus ? 2px : 1px;
+
+            input-column := VerticalLayout {
+                x: input.has-focus ? 11px : 12px;
+                y: input.has-focus ? 11px : 12px;
+                width: parent.width - (input.has-focus ? 22px : 24px);
+                height: self.preferred-height;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    height: Theme.fs-field + 6px;
+                    spacing: 8px;
+
+                    Eyebrow {
+                        caption: "COMPOSE";
+                        slash: true;
+                    }
+
+                    FieldText {
+                        text: "多行输入 │ Enter 换行";
+                        horizontal-stretch: 1;
+                    }
+
+                    if root.busy: EfState {
+                        text: "接收中";
+                        kind: StatusKind.active;
+                    }
+                }
 
                 Rectangle {
                     clip: true;
-                    horizontal-stretch: 1;
-                    min-height: 64px;
+                    height: 76px;
 
                     // TextInput 没有 placeholder 属性，用 Text 叠在下面模拟
                     Text {
-                        x: 4px;
-                        width: parent.width - 8px;
+                        x: 2px;
+                        width: parent.width - 4px;
                         height: parent.height;
                         text: (root.message == "" && input.preedit-text == "") ? "输入消息…" : "";
-                        font-size: AppConfigManager.config.font-size;
-                        color: #9AA5B1;
+                        font-family: Theme.font-text;
+                        font-size: Theme.fs;
+                        color: Theme.ink-2;
+                        vertical-alignment: top;
                         accessible-role: none;
                     }
 
                     input := TextInput {
-                        private property <length> padding-x: 4px;
+                        private property <length> padding-x: 2px;
                         private property <length> scroll-offset-y: 0;
 
                         x: padding-x;
@@ -327,8 +487,12 @@ export component ChatPage inherits Rectangle {
                         height: max(parent.height, self.preferred-height);
 
                         text <=> root.message;
-                        font-size: AppConfigManager.config.font-size;
-                        color: #1F2933;
+                        font-family: Theme.font-text;
+                        font-size: Theme.fs;
+                        color: Theme.ink;
+                        selection-background-color: Theme.signal;
+                        selection-foreground-color: Theme.on-signal;
+                        vertical-alignment: top;
                         wrap: word-wrap;
                         // 多行模式下回车插入换行，不会触发 accepted
                         single-line: false;
@@ -351,54 +515,35 @@ export component ChatPage inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    width: AppConfigManager.config.font-size * 3 + 18px;
-                    height: AppConfigManager.config.font-size + 24px;
-                    cross-axis-self-alignment: end;
-                    border-radius: 10px;
-                    background: root.busy ? #E4E9F1 : (image-touch.pressed ? #D5E1F7 : (image-touch.has-hover ? #E6EEFB : #EDF2FA));
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
 
-                    Text {
-                        text: "生图";
-                        font-size: AppConfigManager.config.font-size;
-                        color: root.busy ? #98A4B3 : #2D5FB8;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    FieldText {
+                        text: root.busy ? "等待服务端返回…" : "文本和图片请求都会进入当前会话";
+                        horizontal-stretch: 1;
                     }
 
-                    image-touch := TouchArea {
-                        enabled: !root.busy;
-                        mouse-cursor: pointer;
+                    EfButton {
+                        text: "生图";
+                        sub: "IMAGE";
+                        small: true;
+                        kind: ButtonKind.secondary;
+                        disabled: root.busy || root.message == "";
                         clicked => {
                             root.generate_current_image();
                         }
                     }
-                }
 
-                Rectangle {
-                    background: root.busy ? #C9D3E3 : (tch-area.pressed ? darkblue : (tch-area.has-hover ? lightblue : blue));
-                    border-radius: 10px;
-                    cross-axis-self-alignment: end;
-
-                    VerticalLayout {
-                        padding: 10px;
-
-                        Image {
-                            source: @image-url("assets/send.svg");
-                        }
-                    }
-
-                    tch-area := TouchArea {
-                        enabled: !root.busy;
-                        mouse-cursor: pointer;
+                    EfButton {
+                        text: "发送";
+                        sub: "SEND";
+                        kind: ButtonKind.primary;
+                        disabled: root.busy || root.message == "";
+                        busy: root.busy;
                         clicked => {
                             root.send_current_message();
                         }
-                    }
-
-                    animate background {
-                        duration: 200ms;
-                        easing: spring(0.5);
                     }
                 }
             }

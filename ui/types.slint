@@ -1,0 +1,29 @@
+// 共享枚举与结构体。界面部件之间只通过这些类型传递状态。
+
+export enum CutCorner {
+    none,
+    tr,
+    tl,
+    br,
+    bl,
+}
+
+export enum ButtonKind {
+    primary,
+    secondary,
+    ghost,
+    danger,
+}
+
+export enum StatusKind {
+    idle,
+    active,
+    done,
+    busy,
+    off,
+}
+
+export struct SegOption {
+    value: string,
+    label: string,
+}

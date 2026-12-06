@@ -4,23 +4,44 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { CharacterAvatar } from "avatar.slint";
-import { AppConfigManager } from "config.slint";
 import { SessionItem, SessionStore, SettingsStore } from "store.slint";
+import { Theme } from "theme.slint";
+import { ButtonKind, CutCorner } from "types.slint";
+import { CutBox } from "components/surfaces.slint";
+import { EfButton } from "components/controls.slint";
+import { Eyebrow, FieldText } from "components/text.slint";
 import { ListView } from "std-widgets.slint";
 
+// 会话面板里的小工具键：切角表示可点。
 component IconButton inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip: "";
     callback clicked();
 
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    background: touch.has-hover ? #DDE4EE : transparent;
+    width: 30px;
+    height: 30px;
+    background: transparent;
+
+    CutBox {
+        fill: touch.has-hover ? Theme.signal : Theme.chip;
+        cut: 5px;
+        corner: CutCorner.br;
+        animate fill {
+            duration: Theme.press;
+            easing: Theme.ease;
+        }
+    }
 
     Text {
         text: root.label;
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
+        x: 0;
+        y: -1px;
+        width: parent.width - 4px;
+        height: parent.height;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-small;
+        font-weight: 700;
+        color: Theme.ink;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -35,10 +56,20 @@ component IconButton inherits Rectangle {
 
 component SessionRow inherits Rectangle {
     in property <SessionItem> item;
+    in property <int> index: 0;
 
-    height: 40px + AppConfigManager.config.font-size;
-    border-radius: 10px;
-    background: item.active ? #E9F0FF : (row-touch.has-hover ? #EEF2F7 : transparent);
+    height: 46px;
+    background: item.active ? Theme.signal : (row-touch.has-hover ? Theme.chip : transparent);
+
+    // 当前会话左侧落一条墨色 trace，悬停时整行内容右移。
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 3px;
+        height: parent.height;
+        background: Theme.ink;
+        visible: item.active;
+    }
 
     // Declared before the content so the delete button stays on top.
     row-touch := TouchArea {
@@ -48,55 +79,98 @@ component SessionRow inherits Rectangle {
         }
     }
 
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 5px;
-        spacing: 4px;
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-
-            Text {
-                text: item.title;
-                font-size: AppConfigManager.config.font-size;
-                color: item.active ? #24477F : #1F2933;
-                overflow: elide;
-            }
-
-            Text {
-                text: item.subtitle;
-                visible: item.subtitle != "";
-                font-size: max(10px, AppConfigManager.config.font-size - 4px);
-                color: #7A8694;
-                overflow: elide;
-            }
+    Rectangle {
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+        x: row-touch.has-hover && !item.active ? 4px : 0px;
+        animate x {
+            duration: Theme.row;
+            easing: Theme.snap;
         }
 
-        Rectangle {
-            width: 22px;
-            height: 22px;
-            border-radius: 6px;
-            background: delete-touch.has-hover ? #D5DEEA : transparent;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 4px;
+            spacing: 8px;
 
+            // 编号是会话在列表里的真实位置。
             Text {
-                text: "×";
-                font-size: AppConfigManager.config.font-size;
-                color: #798493;
-                horizontal-alignment: center;
+                width: 22px;
+                text: (root.index < 9 ? "0" : "") + "\{root.index + 1}";
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-field;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                color: Theme.ink-2;
                 vertical-alignment: center;
             }
 
-            delete-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    SessionStore.delete-session(item.id);
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 1px;
+
+                Text {
+                    text: item.title;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-small;
+                    font-weight: item.active ? 700 : 500;
+                    color: Theme.ink;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: item.subtitle;
+                    visible: item.subtitle != "";
+                    font-family: Theme.font-text;
+                    font-size: Theme.fs-field;
+                    color: Theme.ink-2;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                background: delete-touch.has-hover ? Theme.panel : transparent;
+
+                Text {
+                    text: "×";
+                    x: 0;
+                    y: -2px;
+                    width: parent.width;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-small;
+                    color: delete-touch.has-hover ? Theme.danger : Theme.ink-2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                delete-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        SessionStore.delete-session(item.id);
+                    }
                 }
             }
         }
     }
 
-    animate background { duration: 120ms; }
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.rule;
+        opacity: item.active ? 0 : 0.7;
+    }
+
+    animate background {
+        duration: Theme.row;
+        easing: Theme.ease;
+    }
 }
 
 export component CharacterPage inherits Rectangle {
@@ -105,19 +179,40 @@ export component CharacterPage inherits Rectangle {
     in property <bool> has-character-image: false;
     in property <bool> image-loading: false;
 
-    VerticalLayout {
-        padding: 5px;
-        padding-bottom: 15px;
+    background: Theme.paper;
 
-        // Keep a square area so tall portraits cannot push the session list
-        // out of the panel.
-        CharacterAvatar {
-            width: parent.width;
-            height: parent.width;
-            image-fit: contain;
-            source-image: root.character-image;
-            has-source-image: root.has-character-image;
-            loading: root.image-loading;
+    VerticalLayout {
+        padding: show ? 14px : 8px;
+        padding-bottom: show ? 14px : 8px;
+        spacing: show ? 12px : 8px;
+
+        // 角色头像：直角画框，顶边一段墨色页签。图片本身不可点，只有整个
+        // 侧栏的收起/展开由点击画框触发。
+        Rectangle {
+            // 不要写 width: parent.width：VerticalLayout 已经有 padding，
+            // 强制父宽会让画框越过侧栏边缘，白色底盖到 ChatPage 上。
+            height: show ? self.width : 52px;
+            background: Theme.panel;
+            border-color: Theme.rule;
+            border-width: 1px;
+            clip: true;
+
+            CharacterAvatar {
+                width: parent.width;
+                height: parent.height;
+                image-fit: contain;
+                source-image: root.character-image;
+                has-source-image: root.has-character-image;
+                loading: root.image-loading;
+            }
+
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: show ? 56px : 24px;
+                height: 4px;
+                background: Theme.ink;
+            }
 
             TouchArea {
                 clicked => {
@@ -126,99 +221,118 @@ export component CharacterPage inherits Rectangle {
             }
         }
 
+        if show: VerticalLayout {
+            alignment: start;
+            spacing: 3px;
+
+            Eyebrow {
+                caption: "PERSONA";
+                slash: true;
+            }
+
+            Text {
+                text: SessionStore.persona-name == "" ? "没有角色" : SessionStore.persona-name;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-heading;
+                font-weight: 700;
+                color: Theme.ink;
+                overflow: elide;
+            }
+        }
+
         if show: Rectangle {
-            vertical-stretch: 1;
+            height: 1px;
+            background: Theme.ink;
+        }
 
-            VerticalLayout {
-                padding-top: 6px;
-                padding-bottom: 6px;
-                spacing: 6px;
+        if show: HorizontalLayout {
+            spacing: 4px;
 
-                HorizontalLayout {
-                    padding-left: 4px;
-                    padding-right: 4px;
-                    spacing: 2px;
+            Eyebrow {
+                caption: "SESSIONS";
+                slash: true;
+                horizontal-stretch: 1;
+            }
 
-                    Text {
-                        text: "会话";
-                        font-size: AppConfigManager.config.font-size;
-                        font-weight: 600;
-                        color: #1F2933;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
+            FieldText {
+                text: "\{SessionStore.sessions.length} 条";
+            }
 
-                    IconButton {
-                        label: "⟳";
-                        clicked => {
-                            SessionStore.refresh-sessions();
-                        }
-                    }
-
-                    IconButton {
-                        label: "+";
-                        clicked => {
-                            SessionStore.new-session();
-                        }
-                    }
+            IconButton {
+                label: "⟳";
+                clicked => {
+                    SessionStore.refresh-sessions();
                 }
+            }
 
-                HorizontalLayout {
-                    padding-left: 4px;
-
-                    Text {
-                        text: SessionStore.persona-name;
-                        visible: SessionStore.persona-name != "";
-                        font-size: max(10px, AppConfigManager.config.font-size - 3px);
-                        color: #7A8694;
-                        overflow: elide;
-                    }
-                }
-
-                Rectangle {
-                    vertical-stretch: 1;
-
-                    ListView {
-                        for session in SessionStore.sessions: SessionRow {
-                            item: session;
-                        }
-                    }
-
-                    if SessionStore.sessions.length == 0: Text {
-                        text: SessionStore.loading ? "正在读取会话…" : "还没有会话";
-                        font-size: AppConfigManager.config.font-size;
-                        color: #9AA5B1;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+            IconButton {
+                label: "+";
+                clicked => {
+                    SessionStore.new-session();
                 }
             }
         }
 
         if show: Rectangle {
-            background: tch-area.pressed ? gray : (tch-area.has-hover ? lightgray : white);
-            border-radius: 20px;
-            height: 34px + AppConfigManager.config.font-size;
+            vertical-stretch: 1;
 
-            HorizontalLayout {
-                spacing: 10px;
-                padding: 15px;
-
-                Text {
-                    text: "设置";
-                    font-size: AppConfigManager.config.font-size;
-                    color: black;
-                    horizontal-alignment: center;
-                }
-
-                Image {
-                    source: @image-url("assets/setting.svg");
-                    image-fit: contain;
-                    height: 4px + AppConfigManager.config.font-size;
+            ListView {
+                for session[i] in SessionStore.sessions: SessionRow {
+                    item: session;
+                    index: i;
                 }
             }
 
-            tch-area := TouchArea {
+            if SessionStore.sessions.length == 0: Text {
+                x: 16px;
+                width: parent.width - 32px;
+                text: SessionStore.loading ? "正在读取会话…" : "还没有会话。点右上角的 + 开始第一次对话。";
+                font-family: Theme.font-text;
+                font-size: Theme.fs-field;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if show: EfButton {
+            text: "设置";
+            sub: "SETTINGS";
+            button-width: parent.width;
+            kind: ButtonKind.secondary;
+            clicked => {
+                SettingsStore.tab = 0;
+                SettingsStore.visible = true;
+            }
+        }
+
+        if !show: Rectangle {
+            height: 30px;
+            horizontal-stretch: 1;
+            background: transparent;
+
+            CutBox {
+                fill: gear-touch.has-hover ? Theme.signal : Theme.chip;
+                cut: 5px;
+                corner: CutCorner.br;
+            }
+
+            Text {
+                text: "⚙";
+                x: 0;
+                y: -1px;
+                width: parent.width - 4px;
+                height: parent.height;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-small;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            gear-touch := TouchArea {
+                mouse-cursor: pointer;
                 clicked => {
                     SettingsStore.tab = 0;
                     SettingsStore.visible = true;

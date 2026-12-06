@@ -1,0 +1,1000 @@
+// 可操作部件：切角按钮、分段选择、开关、输入框、编号标签、状态标签。
+import { Theme } from "../theme.slint";
+import { ButtonKind, CutCorner, SegOption, StatusKind } from "../types.slint";
+import { CutBox, Hatch } from "surfaces.slint";
+
+export component EfButton inherits Rectangle {
+    in property <string> text: "";
+    in property <string> sub: "";
+    in property <ButtonKind> kind: ButtonKind.secondary;
+    in property <bool> small: false;
+    in property <bool> disabled: false;
+    in property <bool> busy: false;
+    in property <color> surface: Theme.panel;
+    in property <length> button-width: 0px;
+    callback clicked();
+
+    height: small ? 32px : 44px;
+    preferred-width: root.button-width > 0px
+        ? root.button-width
+        : Math.max(root.small ? 64px : 84px, content.preferred-width + (root.small ? 28px : 40px) + Theme.cut-button);
+    max-width: root.preferred-width;
+    background: transparent;
+    opacity: root.disabled ? 0.42 : 1;
+
+    private property <bool> hot: ta.has-hover && !root.disabled && !root.busy;
+    private property <bool> is-primary: root.kind == ButtonKind.primary;
+    private property <bool> is-danger: root.kind == ButtonKind.danger;
+    private property <bool> is-ghost: root.kind == ButtonKind.ghost;
+
+    private property <color> resting-fill:
+        root.is-primary ? Theme.ink
+        : root.is-danger ? Theme.chip
+        : root.is-ghost ? transparent
+        : Theme.chip;
+    private property <color> hover-text:
+        root.is-danger ? Theme.on-danger
+        : root.is-ghost ? Theme.ink
+        : Theme.on-signal;
+    private property <color> resting-text:
+        root.is-primary ? Theme.panel
+        : root.is-danger ? Theme.danger
+        : Theme.ink;
+
+    // 次要按钮用黄色从左擦入；主按钮和危险按钮做整体颜色切换，
+    // 避免文字在擦入过程中压在同色底上。
+    CutBox {
+        fill: root.is-primary || root.is-danger
+            ? (root.hot ? (root.is-danger ? Theme.danger : Theme.signal) : root.resting-fill)
+            : root.resting-fill;
+        cut: root.small ? 6px : Theme.cut-button;
+        corner: CutCorner.br;
+        animate fill {
+            duration: Theme.press;
+            easing: Theme.ease;
+        }
+    }
+
+    if !root.is-primary && !root.is-danger: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.hot ? root.width : 0px;
+        height: root.height;
+        background: root.is-ghost ? Theme.chip : Theme.signal;
+        animate width {
+            duration: Theme.wipe;
+            easing: Theme.mech;
+        }
+
+        Path {
+            fill: root.surface;
+
+            MoveTo {
+                x: (root.width - (root.small ? 6px : Theme.cut-button)) / 1px;
+                y: root.height / 1px;
+            }
+
+            LineTo {
+                x: root.width / 1px;
+                y: (root.height - (root.small ? 6px : Theme.cut-button)) / 1px;
+            }
+
+            LineTo {
+                x: root.width / 1px;
+                y: root.height / 1px;
+            }
+
+            Close { }
+        }
+    }
+
+    // 忙时铺斜线纹；切角用底色补回，保证形状不被盖住。
+    if root.busy: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Hatch {
+            width: parent.width;
+            height: parent.height;
+            opacity: 0.55;
+        }
+
+        Path {
+            fill: root.surface;
+
+            MoveTo {
+                x: (root.width - (root.small ? 6px : Theme.cut-button)) / 1px;
+                y: root.height / 1px;
+            }
+
+            LineTo {
+                x: root.width / 1px;
+                y: (root.height - (root.small ? 6px : Theme.cut-button)) / 1px;
+            }
+
+            LineTo {
+                x: root.width / 1px;
+                y: root.height / 1px;
+            }
+
+            Close { }
+        }
+    }
+
+    content := HorizontalLayout {
+        padding-left: root.small ? 14px : 18px;
+        padding-right: (root.small ? 14px : 18px) + (root.small ? 6px : Theme.cut-button);
+        spacing: 8px;
+        alignment: center;
+
+        label := Text {
+            text: root.text;
+            font-family: Theme.font-ui;
+            font-size: root.small ? Theme.fs-field : Theme.fs-small;
+            font-weight: 700;
+            color: root.hot ? root.hover-text : root.resting-text;
+            vertical-alignment: center;
+            animate color {
+                duration: Theme.press;
+                easing: Theme.ease;
+            }
+        }
+
+        if root.sub != "": Text {
+            text: root.sub;
+            font-family: Theme.font-ui;
+            font-size: root.small ? Theme.fs-mini : Theme.fs-field;
+            font-weight: 500;
+            color: root.hot ? root.hover-text : Theme.ink-2;
+            vertical-alignment: center;
+            opacity: 0.72;
+            animate color {
+                duration: Theme.press;
+                easing: Theme.ease;
+            }
+        }
+    }
+
+    // 焦点框向内缩，避开切角。
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        visible: fs.has-focus;
+        background: transparent;
+        border-color: Theme.trace;
+        border-width: 2px;
+    }
+
+    ta := TouchArea {
+        enabled: !root.disabled && !root.busy;
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        enabled: !root.disabled && !root.busy;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-enabled: !root.disabled;
+        accessible-action-default => { if (!root.disabled && !root.busy) { root.clicked(); } }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+}
+
+// 深色命令栏专用的小按钮：细边、透明底、悬停整块变黄。
+export component CmdButton inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    // 字号跟随设置放大时，命令栏按钮也要一起长高，否则文字会顶到切角。
+    height: max(28px, Theme.fs-field + 12px);
+    width: content.preferred-width;
+    preferred-width: content.preferred-width;
+    background: transparent;
+
+    CutBox {
+        fill: root.active || ta.has-hover ? Theme.signal : transparent;
+        outline: root.active || ta.has-hover ? transparent : Theme.cmd-rule;
+        cut: 6px;
+        corner: CutCorner.br;
+    }
+
+    content := HorizontalLayout {
+        height: parent.height;
+        padding-left: 11px;
+        padding-right: 15px;
+        alignment: center;
+
+        label := Text {
+            text: root.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-field;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: root.active || ta.has-hover ? Theme.on-signal : Theme.cmd-text;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            cmd-focus.focus();
+            root.clicked();
+        }
+    }
+
+    cmd-focus := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        background: transparent;
+        border-color: root.active ? Theme.on-signal : Theme.signal;
+        border-width: 2px;
+        visible: cmd-focus.has-focus;
+    }
+}
+
+export component EfSegmented inherits Rectangle {
+    in property <[SegOption]> options: [];
+    in-out property <string> value: "";
+    in property <bool> disabled: false;
+    callback changed(string);
+
+    height: 42px;
+    background: transparent;
+    border-color: Theme.ink;
+    border-width: 1px;
+    opacity: root.disabled ? 0.45 : 1;
+
+    HorizontalLayout {
+        for option[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            background: root.value == option.value ? Theme.ink : transparent;
+            animate background {
+                duration: Theme.press;
+                easing: Theme.ease;
+            }
+
+            if i > 0: Rectangle {
+                x: 0;
+                y: 8px;
+                width: 1px;
+                height: parent.height - 16px;
+                background: Theme.ink;
+                opacity: 0.35;
+            }
+
+            Text {
+                text: option.label;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-small;
+                font-weight: root.value == option.value ? 700 : 500;
+                color: root.value == option.value ? Theme.panel : Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                animate color {
+                    duration: Theme.press;
+                    easing: Theme.ease;
+                }
+            }
+
+            ta := TouchArea {
+                enabled: !root.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    seg-focus.focus();
+                    root.value = option.value;
+                    root.changed(option.value);
+                }
+            }
+
+            seg-focus := FocusScope {
+                focus-on-click: false;
+                enabled: !root.disabled;
+                focus-on-tab-navigation: true;
+                accessible-role: radio-button;
+                accessible-label: option.label;
+                accessible-checked: root.value == option.value;
+                accessible-action-default => {
+                    root.value = option.value;
+                    root.changed(option.value);
+                }
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == "\n") {
+                        root.value = option.value;
+                        root.changed(option.value);
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                background: transparent;
+                border-color: root.value == option.value ? Theme.panel : Theme.ink;
+                border-width: 2px;
+                visible: seg-focus.has-focus;
+            }
+        }
+    }
+}
+
+export component EfSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <string> label: "";
+    in property <string> note: "";
+    in property <bool> disabled: false;
+    callback toggled(bool);
+
+    min-height: root.note == "" ? 32px : 46px;
+    background: transparent;
+    opacity: root.disabled ? 0.45 : 1;
+
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-small;
+                font-weight: 600;
+                color: Theme.ink;
+            }
+
+            if root.note != "": Text {
+                text: root.note;
+                font-family: Theme.font-text;
+                font-size: Theme.fs-field;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                line-height-factor: 1.4;
+            }
+        }
+
+        Rectangle {
+            width: 54px;
+            height: 32px;
+            background: transparent;
+            border-color: fs.has-focus ? Theme.trace : transparent;
+            border-width: 2px;
+
+            Rectangle {
+                x: 4px;
+                y: 4px;
+                width: 46px;
+                height: 24px;
+                background: root.checked ? Theme.signal : Theme.chip;
+                border-color: root.checked ? Theme.signal : Theme.rule;
+                border-width: 1px;
+                animate background {
+                    duration: Theme.row;
+                    easing: Theme.ease;
+                }
+
+                Rectangle {
+                    x: root.checked ? 23px : 2px;
+                    y: 1px;
+                    width: 19px;
+                    height: 19px;
+                    background: root.checked ? Theme.on-signal : Theme.panel;
+                    animate x {
+                        duration: Theme.row;
+                        easing: Theme.snap;
+                    }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            fs.focus();
+            root.toggled(root.checked);
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        enabled: !root.disabled;
+        focus-on-tab-navigation: true;
+        accessible-role: switch;
+        accessible-label: root.label;
+        accessible-checked: root.checked;
+        accessible-action-default => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+}
+
+export component EfTextField inherits VerticalLayout {
+    in property <string> label: "";
+    in property <string> placeholder: "";
+    in property <string> hint: "";
+    in property <string> error: "";
+    in property <bool> password: false;
+    in property <bool> multiline: false;
+    in property <bool> disabled: false;
+    in property <bool> browsable: false;
+    in property <length> field-height: 132px;
+    in property <string> browse-label: "浏览";
+    in-out property <string> text: "";
+    callback browse-clicked();
+    callback accepted();
+
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: 6px;
+
+    if root.label != "": Text {
+        text: root.label;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Theme.ink-2;
+    }
+
+    Rectangle {
+        height: root.multiline ? root.field-height : 42px;
+        background: Theme.panel;
+        border-color: input.has-focus ? Theme.trace : Theme.rule;
+        border-width: input.has-focus ? 2px : 1px;
+        opacity: root.disabled ? 0.55 : 1;
+
+        input := TextInput {
+            x: 12px;
+            y: root.multiline ? 10px : 0px;
+            width: parent.width - 24px - (root.browsable ? 58px : 0px);
+            height: root.multiline ? parent.height - 20px : parent.height;
+            text: root.text;
+            single-line: !root.multiline;
+            wrap: word-wrap;
+            input-type: root.password ? InputType.password : InputType.text;
+            color: Theme.ink;
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-small;
+            vertical-alignment: root.multiline ? top : center;
+            selection-background-color: Theme.signal;
+            selection-foreground-color: Theme.on-signal;
+            enabled: !root.disabled;
+            accessible-label: root.label;
+            edited => { root.text = self.text; }
+            accepted => { root.accepted(); }
+        }
+
+        if input.text == "": Text {
+            x: 12px;
+            y: 0;
+            width: parent.width - 24px - (root.browsable ? 58px : 0px);
+            height: parent.height;
+            text: root.placeholder;
+            font-family: Theme.font-text;
+            font-size: Theme.fs-small;
+            color: Theme.ink-2;
+            vertical-alignment: root.multiline ? top : center;
+            wrap: root.multiline ? word-wrap : no-wrap;
+            overflow: elide;
+            opacity: 0.75;
+        }
+
+        if root.browsable: Rectangle {
+            x: parent.width - 54px;
+            y: (parent.height - 26px) / 2;
+            width: 46px;
+            height: 26px;
+
+            CutBox {
+                fill: ta-browse.has-hover ? Theme.signal : Theme.chip;
+                cut: 5px;
+                corner: CutCorner.br;
+            }
+
+            Text {
+                text: root.browse-label;
+                x: 2px;
+                y: 0;
+                width: parent.width - 8px;
+                height: parent.height;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-field;
+                font-weight: 600;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            ta-browse := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.browse-clicked(); }
+            }
+        }
+    }
+
+    if root.hint != "" && root.error == "": Text {
+        text: root.hint;
+        font-family: Theme.font-text;
+        font-size: Theme.fs-field;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.4;
+    }
+
+    if root.error != "": HorizontalLayout {
+        spacing: 6px;
+
+        Rectangle {
+            width: 3px;
+            background: Theme.signal;
+        }
+
+        Text {
+            text: root.error;
+            font-family: Theme.font-text;
+            font-size: Theme.fs-field;
+            color: Theme.ink;
+            wrap: word-wrap;
+            line-height-factor: 1.4;
+        }
+    }
+}
+
+export component EfTag inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> active: false;
+    in property <bool> clickable: false;
+    callback clicked();
+
+    height: max(22px, Theme.fs-field + 10px);
+    preferred-width: Math.max(30px, label.preferred-width + 14px + (root.clickable ? Theme.cut : 0px));
+    max-width: root.preferred-width;
+    background: transparent;
+
+    CutBox {
+        fill: root.active ? Theme.signal : Theme.tag-bg;
+        cut: root.clickable ? Theme.cut : 0px;
+        corner: CutCorner.br;
+    }
+
+    label := Text {
+        x: 7px;
+        y: 0;
+        width: parent.width - 7px - (root.clickable ? Theme.cut : 0px);
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        color: root.active ? Theme.on-signal : Theme.tag-fg;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.clickable: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component EfState inherits Rectangle {
+    in property <string> text: "";
+    in property <StatusKind> kind: StatusKind.idle;
+
+    height: max(22px, Theme.fs-field + 10px);
+    preferred-width: label.preferred-width + 16px;
+    max-width: root.preferred-width;
+    background: transparent;
+
+    if root.kind == StatusKind.active: Rectangle {
+        background: Theme.signal;
+    }
+    if root.kind == StatusKind.done: Rectangle {
+        background: Theme.ink;
+    }
+    if root.kind == StatusKind.busy: Rectangle {
+        background: Theme.chip;
+        clip: true;
+
+        Hatch {
+            width: parent.width;
+            height: parent.height;
+            opacity: 0.7;
+        }
+    }
+    if root.kind == StatusKind.idle: Rectangle {
+        background: transparent;
+        border-color: Theme.ink;
+        border-width: 1px;
+    }
+    if root.kind == StatusKind.off: Path {
+        fill: transparent;
+        stroke: Theme.ink-2;
+        stroke-width: 1px;
+        stroke-dash-array: [3px, 3px];
+
+        MoveTo {
+            x: 0.5;
+            y: 0.5;
+        }
+
+        LineTo {
+            x: (root.width / 1px) - 0.5;
+            y: 0.5;
+        }
+
+        LineTo {
+            x: (root.width / 1px) - 0.5;
+            y: (root.height / 1px) - 0.5;
+        }
+
+        LineTo {
+            x: 0.5;
+            y: (root.height / 1px) - 0.5;
+        }
+
+        Close { }
+    }
+
+    label := Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: root.kind == StatusKind.active ? Theme.on-signal
+            : root.kind == StatusKind.busy ? Theme.ink
+            : root.kind == StatusKind.done ? Theme.panel
+            : root.kind == StatusKind.off ? Theme.ink-2
+            : Theme.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// 选项行：当前项墨底反白，其余白底细线。用于固定的少量选项（音色等）。
+export component EfChoice inherits VerticalLayout {
+    in property <string> label: "";
+    in property <[string]> options: [];
+    in-out property <int> index: 0;
+    in property <bool> disabled: false;
+    callback changed(int);
+
+    vertical-stretch: 0;
+    spacing: 6px;
+    opacity: root.disabled ? 0.45 : 1;
+
+    if root.label != "": Text {
+        text: root.label;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Theme.ink-2;
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+
+        for option[i] in root.options: Rectangle {
+            height: 36px;
+            horizontal-stretch: 1;
+            background: root.index == i ? Theme.ink : Theme.panel;
+            border-color: Theme.ink;
+            border-width: 1px;
+
+            Text {
+                text: option;
+                width: parent.width;
+                height: parent.height;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-field;
+                font-weight: root.index == i ? 700 : 500;
+                color: root.index == i ? Theme.panel : Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            ta := TouchArea {
+                enabled: !root.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.index = i;
+                    root.changed(i);
+                }
+            }
+
+            Rectangle {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                background: transparent;
+                border-color: root.index == i ? Theme.panel : Theme.ink;
+                border-width: 2px;
+                visible: ta.has-hover && root.index != i;
+            }
+        }
+    }
+}
+
+// 数值步进器：左右为可点击的切角块，中间是宽体数字。
+export component EfStepper inherits VerticalLayout {
+    in property <string> label: "";
+    in property <string> unit: "";
+    in-out property <int> value: 0;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    in property <bool> disabled: false;
+
+    vertical-stretch: 0;
+    spacing: 6px;
+    opacity: root.disabled ? 0.45 : 1;
+
+    if root.label != "": Text {
+        text: root.label;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Theme.ink-2;
+    }
+
+    Rectangle {
+        height: 42px;
+        background: Theme.panel;
+        border-color: Theme.rule;
+        border-width: 1px;
+
+        HorizontalLayout {
+            spacing: 0;
+
+            minus := Rectangle {
+                width: 44px;
+                background: minus-touch.has-hover ? Theme.signal : Theme.chip;
+
+                Text {
+                    text: "−";
+                    width: parent.width;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 700;
+                    color: Theme.on-signal;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                minus-touch := TouchArea {
+                    enabled: !root.disabled;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.value = Math.max(root.minimum, root.value - root.step);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                height: parent.height - 12px;
+                y: 6px;
+                background: Theme.rule;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.unit == "" ? "\{root.value}" : "\{root.value} \{root.unit}";
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-heading;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 1px;
+                height: parent.height - 12px;
+                y: 6px;
+                background: Theme.rule;
+            }
+
+            plus := Rectangle {
+                width: 44px;
+                background: plus-touch.has-hover ? Theme.signal : Theme.chip;
+
+                Text {
+                    text: "+";
+                    width: parent.width;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 700;
+                    color: Theme.on-signal;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                plus-touch := TouchArea {
+                    enabled: !root.disabled;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.value = Math.min(root.maximum, root.value + root.step);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 像素步进器：字体大小这类以 length 保存的数值。
+export component EfSizeStepper inherits VerticalLayout {
+    in property <string> label: "";
+    in-out property <length> value: 16px;
+    in property <length> minimum: 12px;
+    in property <length> maximum: 32px;
+    in property <length> step: 1px;
+
+    vertical-stretch: 0;
+    spacing: 6px;
+
+    if root.label != "": Text {
+        text: root.label;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-field;
+        font-weight: 600;
+        letter-spacing: 0.8px;
+        color: Theme.ink-2;
+    }
+
+    Rectangle {
+        height: 42px;
+        background: Theme.panel;
+        border-color: Theme.rule;
+        border-width: 1px;
+
+        HorizontalLayout {
+            spacing: 0;
+
+            Rectangle {
+                width: 44px;
+                background: minus-touch.has-hover ? Theme.signal : Theme.chip;
+
+                Text {
+                    text: "−";
+                    width: parent.width;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 700;
+                    color: Theme.on-signal;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                minus-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.value = clamp(root.value - root.step, root.minimum, root.maximum);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                height: parent.height - 12px;
+                y: 6px;
+                background: Theme.rule;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: "\{Math.round(root.value / 1px)} PX";
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-heading;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 1px;
+                height: parent.height - 12px;
+                y: 6px;
+                background: Theme.rule;
+            }
+
+            Rectangle {
+                width: 44px;
+                background: plus-touch.has-hover ? Theme.signal : Theme.chip;
+
+                Text {
+                    text: "+";
+                    width: parent.width;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 700;
+                    color: Theme.on-signal;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                plus-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.value = clamp(root.value + root.step, root.minimum, root.maximum);
+                    }
+                }
+            }
+        }
+    }
+}

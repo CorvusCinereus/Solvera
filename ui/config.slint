@@ -10,4 +10,6 @@ export global AppConfigManager {
 
     // Persist the font size to the local SQLite configuration.
     callback save-font-size(length);
+    // Persist the selected light/dark theme and reduced-motion preference.
+    callback save-appearance(bool, bool);
 }

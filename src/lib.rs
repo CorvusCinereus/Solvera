@@ -84,6 +84,12 @@ impl Solvera {
         }
 
         {
+            let ui_state = ui.global::<UiState>();
+            ui_state.set_dark(settings.dark_theme);
+            ui_state.set_reduced_motion(settings.reduced_motion);
+        }
+
+        {
             let media = ui.global::<MediaStore>();
             media.set_image_width(settings.image_width as i32);
             media.set_image_height(settings.image_height as i32);

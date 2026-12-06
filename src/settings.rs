@@ -36,6 +36,17 @@ impl Solvera {
 
         {
             let weak = Rc::downgrade(&this);
+            this.ui
+                .global::<AppConfigManager>()
+                .on_save_appearance(move |dark_theme, reduced_motion| {
+                    if let Some(this) = weak.upgrade() {
+                        this.save_appearance(dark_theme, reduced_motion);
+                    }
+                });
+        }
+
+        {
+            let weak = Rc::downgrade(&this);
             this.ui.global::<ServerStore>().on_save(move |url, token| {
                 if let Some(this) = weak.upgrade() {
                     Solvera::save_server(&this, url.to_string(), token.to_string());
@@ -213,6 +224,17 @@ impl Solvera {
                 session::apply_media_capabilities(&ui, image.as_ref(), voice.as_ref());
             });
         });
+    }
+
+    fn save_appearance(&self, dark_theme: bool, reduced_motion: bool) {
+        match self.store.lock() {
+            Ok(store) => {
+                if let Err(error) = store.save_appearance(dark_theme, reduced_motion) {
+                    self.show_message("error", format!("保存外观设置失败: {error}"));
+                }
+            }
+            Err(_) => self.show_message("error", "本地配置当前不可用。"),
+        }
     }
 
     fn save_font_size(&self, font_size: f32) {

@@ -9,6 +9,10 @@ import { AppConfigManager } from "config.slint";
 import { FirstRunStore, SettingsStore } from "store.slint";
 import { FirstRunDialog } from "first_run.slint";
 import { SettingPage } from "setting_page.slint";
+import { CommandBar } from "components/command-bar.slint";
+import { EfButton } from "components/controls.slint";
+import { Theme } from "theme.slint";
+import { ButtonKind } from "types.slint";
 import { Palette } from "std-widgets.slint";
 
 // Re-exported so the Rust side can address the globals and their structs.
@@ -24,6 +28,12 @@ export {
     FirstRunStore,
 } from "store.slint";
 
+// 外观开关的公开入口：Rust 只读写这两个值，颜色和字体仍由 Theme 管理。
+export global UiState {
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <bool> reduced-motion <=> Theme.reduced-motion;
+}
+
 export global MessageBoxManager {
     in-out property <string> type: "information";
     in-out property <string> content: "";
@@ -32,43 +42,117 @@ export global MessageBoxManager {
 component MessageBox inherits PopupWindow {
     in property <string> type: MessageBoxManager.type;
     in property <string> content: MessageBoxManager.content;
+    callback close-requested();
     close-policy: close-on-click-outside;
 
-    // Keep the box readable without letting long messages take over the window.
-    min-width: 280px;
-    preferred-width: 400px;
-    max-width: 600px;
-    min-height: 160px;
-    preferred-height: 200px;
+    private property <length> msg-max-scroll: Math.max(0px, msg-flick.content-height - msg-flick.height);
+    private property <length> msg-thumb-height: Math.max(20px, msg-flick.height * msg-flick.height / Math.max(1px, msg-flick.content-height));
+    private property <length> msg-thumb-y: root.msg-max-scroll > 0px
+        ? (-msg-flick.content-y) / root.msg-max-scroll * (msg-flick.height - root.msg-thumb-height)
+        : 0px;
+
+    min-width: 300px;
+    preferred-width: 440px;
+    max-width: 620px;
+    min-height: 180px;
+    // 短消息贴合内容；长消息到 480px 后由上面的 Flickable 滚动。
+    preferred-height: Math.min(480px, 160px + msg-text.preferred-height);
     max-height: 480px;
 
     Rectangle {
-        background: white;
-        border-radius: 20px;
-        drop-shadow-blur: 15px;
-        drop-shadow-color: black;
-        drop-shadow-offset-y: 5px;
+        background: Theme.panel;
+        border-color: Theme.ink;
+        border-width: 1px;
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 64px;
+            height: 5px;
+            background: Theme.ink;
+        }
 
         VerticalLayout {
             padding: 20px;
+            spacing: 12px;
 
-            Image {
-                source: type == "warning" ? @image-url("assets/warning.svg") : (type == "information" ? @image-url("assets/information.svg") : @image-url("assets/error.svg"));
-                height: AppConfigManager.config.font-size;
+            HorizontalLayout {
+                spacing: 12px;
+
+                Rectangle {
+                    width: 52px;
+                    height: 22px;
+                    background: Theme.signal;
+
+                    Text {
+                        text: type == "warning" ? "注意" : (type == "information" ? "提示" : "出错");
+                        color: Theme.on-signal;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.fs-eyebrow;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: type == "warning" ? "WARNING" : (type == "information" ? "MESSAGE" : "ERROR");
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-eyebrow;
+                    font-weight: 600;
+                    letter-spacing: 1.5px;
+                    color: Theme.ink-2;
+                    vertical-alignment: center;
+                }
             }
 
             Rectangle {
-                border-bottom-left-radius: 20px;
-                border-bottom-right-radius: 20px;
-                vertical-stretch: 1;
+                height: 1px;
+                background: Theme.rule;
+            }
 
-                Text {
-                    width: parent.width;
-                    height: parent.height;
-                    text: content;
-                    color: black;
-                    font-size: AppConfigManager.config.font-size;
-                    wrap: word-wrap;
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 48px;
+
+                msg-flick := Flickable {
+                    width: 100%;
+                    height: 100%;
+                    interactive: true;
+                    mouse-drag-pan-enabled: false;
+                    content-height: msg-text.preferred-height;
+
+                    msg-text := Text {
+                        width: msg-flick.width;
+                        text: content;
+                        color: Theme.ink;
+                        font-family: Theme.font-text;
+                        font-size: Theme.fs-small;
+                        wrap: word-wrap;
+                        line-height-factor: 1.5;
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - 5px;
+                    y: root.msg-thumb-y;
+                    width: 3px;
+                    height: root.msg-thumb-height;
+                    background: Theme.trace;
+                    opacity: root.msg-max-scroll > 0px ? 0.45 : 0;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+
+                EfButton {
+                    text: "知道了";
+                    kind: ButtonKind.primary;
+                    clicked => {
+                        root.close-requested();
+                    }
                 }
             }
         }
@@ -77,13 +161,22 @@ component MessageBox inherits PopupWindow {
 
 export component AppWindow inherits Window {
     title: "Solvera";
-    preferred-height: 600px;
-    preferred-width: 800px;
+    icon: @image-url("assets/icon.png");
+    preferred-height: 640px;
+    preferred-width: 960px;
+    min-width: 760px;
+    min-height: 520px;
+    background: Theme.paper;
 
-    // The app uses light backgrounds everywhere, so keep the standard widgets
-    // on the matching palette even when the desktop prefers a dark theme.
+    // 标准控件（滚动条、文本选择等）跟随纸面主题。
+    private property <bool> palette-dark: Theme.dark;
+
     init => {
-        Palette.color-scheme = ColorScheme.light;
+        Palette.color-scheme = root.palette-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    changed palette-dark => {
+        Palette.color-scheme = root.palette-dark ? ColorScheme.dark : ColorScheme.light;
     }
 
     property <bool> show_character_panel: true;
@@ -121,97 +214,105 @@ export component AppWindow inherits Window {
         message_box.show();
     }
 
-    HorizontalLayout {
+    VerticalLayout {
         padding-bottom: root.safe-area-insets.bottom;
         padding-left: root.safe-area-insets.left;
         padding-right: root.safe-area-insets.right;
         padding-top: root.safe-area-insets.top;
-        padding: 10px;
 
-        character_page := CharacterPage {
-            width: show_character_panel ? character_page_width : 70px;
-            // The avatar height follows the page width, so the page's implicit
-            // maximum would otherwise lock the window height when collapsed.
-            // Allow it to stretch to the full window height instead.
-            max-height: 100000px; // effectively unbounded
-            background: #F7F9FC;
-            show <=> show_character_panel;
-            character-image: root.character-image;
-            has-character-image: root.has-character-image;
-            image-loading: root.character-image-loading;
+        CommandBar { }
 
-            animate width {
-                duration: is_dragging ? 0ms : 100ms;
-                easing: spring(0.6);
-            }
-        }
+        HorizontalLayout {
+            vertical-stretch: 1;
 
-        // 面板之间的拖动条
-        if show_character_panel: Rectangle {
-            width: 10px;
-            background: tch-area.has-hover ? grey : white;
+            character_page := CharacterPage {
+                width: show_character_panel ? character_page_width : 70px;
+                // The avatar height follows the page width, so the page's implicit
+                // maximum would otherwise lock the window height when collapsed.
+                // Allow it to stretch to the full window height instead.
+                max-height: 100000px; // effectively unbounded
+                show <=> show_character_panel;
+                character-image: root.character-image;
+                has-character-image: root.has-character-image;
+                image-loading: root.character-image-loading;
 
-            property <length> drag_start_pointer_x;
-            property <length> drag_start_width;
-
-            tch-area := TouchArea {
-                width: 10px;
-                mouse-cursor: MouseCursor.ew-resize;
-
-                pointer-event(event) => {
-                    if (event.kind == PointerEventKind.down) {
-                        is_dragging = true;
-                        drag_start_pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
-                        drag_start_width = character_page_width;
-                    } else if (event.kind == PointerEventKind.move && is_dragging) {
-                        // 用不随布局移动的绝对指针位置计算，避免拖动条跟着面板走导致抖动
-                        let pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
-                        character_page_width = clamp(drag_start_width + (pointer_x - drag_start_pointer_x), 300px, root.width / 3);
-                    } else if (event.kind == PointerEventKind.up) {
-                        is_dragging = false;
-                    }
+                animate width {
+                    duration: is_dragging ? 0ms : Theme.row;
+                    easing: Theme.snap;
                 }
             }
 
-            animate background {
-                duration: 150ms;
-                easing: spring(0.6);
+            // 面板之间的拖动条：一条 1px 墨线，悬停时下面铺一块黄。
+            if show_character_panel: Rectangle {
+                width: 9px;
+                background: tch-area.has-hover || is_dragging ? Theme.chip : transparent;
+
+                property <length> drag_start_pointer_x;
+                property <length> drag_start_width;
+
+                Rectangle {
+                    x: 4px;
+                    width: 1px;
+                    height: parent.height;
+                    background: Theme.rule;
+                }
+
+                tch-area := TouchArea {
+                    width: 9px;
+                    mouse-cursor: MouseCursor.ew-resize;
+
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down) {
+                            is_dragging = true;
+                            drag_start_pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
+                            drag_start_width = character_page_width;
+                        } else if (event.kind == PointerEventKind.move && is_dragging) {
+                            // 用不随布局移动的绝对指针位置计算，避免拖动条跟着面板走导致抖动。
+                            // 高度上限保证放大后的正方形头像仍能放下，不把设置按钮挤出侧栏。
+                            let pointer_x = tch-area.absolute-position.x + tch-area.mouse-x;
+                            let max_width = Math.max(260px, Math.min(root.width / 3, root.height - 322px));
+                            character_page_width = clamp(drag_start_width + (pointer_x - drag_start_pointer_x), 260px, max_width);
+                        } else if (event.kind == PointerEventKind.up) {
+                            is_dragging = false;
+                        }
+                    }
+                }
+
+                animate background {
+                    duration: Theme.press;
+                    easing: Theme.ease;
+                }
             }
-        }
 
-        Rectangle {
-            background: white;
+            ChatPage {
+                horizontal-stretch: 1;
+                histories: histories;
+                busy: root.busy;
+                stream-tick: root.stream-tick;
 
-            VerticalLayout {
-                padding: 20px;
-
-                ChatPage {
-                    horizontal-stretch: 1;
-                    histories: histories;
-                    busy: root.busy;
-                    stream-tick: root.stream-tick;
-
-                    send_message(message) => {
-                        root.send_message(message);
-                    }
-                    generate_image(prompt) => {
-                        root.generate_image(prompt);
-                    }
-                    download_image(image_id) => {
-                        root.download_image(image_id);
-                    }
-                    play_voice(run_id) => {
-                        root.speak_run(run_id, false);
-                    }
+                send_message(message) => {
+                    root.send_message(message);
+                }
+                generate_image(prompt) => {
+                    root.generate_image(prompt);
+                }
+                download_image(image_id) => {
+                    root.download_image(image_id);
+                }
+                play_voice(run_id) => {
+                    root.speak_run(run_id, false);
                 }
             }
         }
     }
 
     message_box := MessageBox {
+        close-requested => {
+            message_box.close();
+        }
         x: (root.width - message_box.width) / 2;
         y: (root.height - message_box.height) / 2;
-        max-width: min(root.width * 0.8, 600px);
+        max-width: min(root.width * 0.8, 620px);
         max-height: min(root.height * 0.8, 480px);
     }
 

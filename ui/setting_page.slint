@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { CharacterAvatar } from "avatar.slint";
-import { StyledButton } from "button.slint";
 import { AppConfigManager } from "config.slint";
 import {
     MediaStore,
@@ -13,331 +12,183 @@ import {
     ServerStore,
     SettingsStore,
 } from "store.slint";
+import { Theme } from "theme.slint";
+import { ButtonKind, CutCorner, StatusKind } from "types.slint";
+import { CutBox } from "components/surfaces.slint";
+import { CloseButton } from "components/overlays.slint";
 import {
-    CheckBox,
-    ComboBox,
-    LineEdit,
-    ListView,
-    ScrollView,
-    SpinBox,
-    TextEdit,
-} from "std-widgets.slint";
+    EfButton,
+    EfChoice,
+    EfSizeStepper,
+    EfState,
+    EfStepper,
+    EfSwitch,
+    EfTag,
+    EfTextField,
+} from "components/controls.slint";
+import {
+    EfNotice,
+    Eyebrow,
+    FieldText,
+    MonoText,
+    PageScroll,
+} from "components/text.slint";
+import { ListView } from "std-widgets.slint";
 
-component Tab inherits Rectangle {
-    in property <string> text;
-    in property <int> id;
-    in-out property <int> current_id;
+component SectionHead inherits VerticalLayout {
+    in property <string> en: "";
+    in property <string> zh: "";
+    in property <string> note: "";
+    in property <string> count: "";
 
-    background: (id == current_id) ? #E9F0FF : transparent;
-    border-radius: 10px;
-    height: 24px + AppConfigManager.config.font-size;
+    vertical-stretch: 0;
+    spacing: 10px;
 
-    Text {
-        text: text;
-        color: black;
-        font-size: AppConfigManager.config.font-size;
-        vertical-alignment: TextVerticalAlignment.center;
+    HorizontalLayout {
+        spacing: 16px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+
+            Eyebrow {
+                caption: root.en;
+                slash: true;
+            }
+
+            Text {
+                text: root.zh;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-title;
+                font-weight: 800;
+                color: Theme.ink;
+            }
+
+            if root.note != "": Text {
+                text: root.note;
+                font-family: Theme.font-text;
+                font-size: Theme.fs-field;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                line-height-factor: 1.5;
+            }
+        }
+
+        if root.count != "": FieldText {
+            text: root.count;
+        }
     }
 
-    tch-area := TouchArea {
+    Rectangle {
+        height: 1px;
+        background: Theme.ink;
+    }
+}
+
+component SubHead inherits VerticalLayout {
+    in property <string> en: "";
+    in property <string> zh: "";
+
+    vertical-stretch: 0;
+    spacing: 3px;
+
+    Eyebrow {
+        caption: root.en;
+        slash: true;
+    }
+
+    Text {
+        text: root.zh;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-heading;
+        font-weight: 700;
+        color: Theme.ink;
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.rule;
+}
+
+component NavRow inherits Rectangle {
+    in property <string> number: "";
+    in property <string> zh: "";
+    in property <string> en: "";
+    in property <int> id: 0;
+    in-out property <int> current-id: 0;
+
+    height: max(50px, Theme.fs-small + Theme.fs-mini + 16px);
+    background: root.current-id == root.id ? Theme.signal : (nav-touch.has-hover ? Theme.chip : transparent);
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.current-id == root.id ? 4px : 0px;
+        height: parent.height;
+        background: Theme.ink;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        Text {
+            width: 24px;
+            text: root.number;
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-field;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            color: root.current-id == root.id ? Theme.on-signal : Theme.ink-2;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 0;
+
+            Text {
+                text: root.zh;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-small;
+                font-weight: 700;
+                color: Theme.ink;
+            }
+
+            Text {
+                text: root.en;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-mini;
+                font-weight: 600;
+                letter-spacing: 1px;
+                color: root.current-id == root.id ? Theme.ink : Theme.ink-2;
+                opacity: 0.8;
+            }
+        }
+    }
+
+    nav-touch := TouchArea {
+        mouse-cursor: pointer;
         clicked => {
-            current_id = id;
+            root.current-id = root.id;
         }
     }
 
     animate background {
-        duration: 150ms;
-        easing: spring(0.6);
-    }
-}
-
-component SectionTitle inherits Text {
-    font-size: AppConfigManager.config.font-size + 2px;
-    font-weight: 600;
-    color: #1F2933;
-}
-
-component Hint inherits Text {
-    font-size: max(10px, AppConfigManager.config.font-size - 2px);
-    color: #7A8694;
-    wrap: word-wrap;
-}
-
-component BaseConfig inherits VerticalLayout {
-    padding: 18px;
-    spacing: 14px;
-
-    SectionTitle {
-        text: "基础设置";
-    }
-
-    HorizontalLayout {
-        spacing: 20px;
-        padding: 5px;
-
-        Text {
-            text: "字体大小";
-            font-size: AppConfigManager.config.font-size;
-            color: black;
-            vertical-alignment: TextVerticalAlignment.center;
-        }
-
-        Rectangle {
-            border-radius: 5px;
-            border-width: 2px;
-            border-color: darkgray;
-            height: AppConfigManager.config.font-size + 24px;
-            width: 3 * AppConfigManager.config.font-size + 60px;
-
-            HorizontalLayout {
-                padding: 10px;
-                spacing: 10px;
-
-                Text {
-                    text: "\{AppConfigManager.config.font-size / 1px}";
-                    font-size: AppConfigManager.config.font-size;
-                    color: black;
-                }
-
-                Rectangle {
-                    background: tch-area1.pressed ? lightgray : transparent;
-                    width: AppConfigManager.config.font-size + 10px;
-                    border-radius: 5px;
-
-                    Text {
-                        text: "-";
-                        font-size: AppConfigManager.config.font-size;
-                        color: black;
-                    }
-
-                    tch-area1 := TouchArea {
-                        clicked => {
-                            AppConfigManager.config.font-size = clamp(AppConfigManager.config.font-size - 1px, 12px, 32px);
-                        }
-                    }
-                }
-
-                Rectangle {
-                    background: tch-area2.pressed ? lightgray : transparent;
-                    width: AppConfigManager.config.font-size + 10px;
-                    border-radius: 5px;
-
-                    Text {
-                        text: "+";
-                        font-size: AppConfigManager.config.font-size;
-                        color: black;
-                    }
-
-                    tch-area2 := TouchArea {
-                        clicked => {
-                            AppConfigManager.config.font-size = clamp(AppConfigManager.config.font-size + 1px, 12px, 32px);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Hint {
-        text: "字体大小会立即应用到聊天、按钮和设置窗口，并保存在本地配置中。";
-    }
-
-    StyledButton {
-        text: "保存字体设置";
-        clicked => {
-            AppConfigManager.save-font-size(AppConfigManager.config.font-size);
-        }
-    }
-}
-
-component ImageConfig inherits VerticalLayout {
-    padding: 18px;
-    spacing: 12px;
-
-    SectionTitle {
-        text: "图片生成";
-    }
-
-    Hint {
-        text: "图片模型、设备和队列上限由 Solvera 服务端的 .env 配置。这里设置聊天请求中使用的客户端选项，并显示服务器实际能力。";
-    }
-
-    Text {
-        text: MediaStore.image-status;
-        font-size: AppConfigManager.config.font-size;
-        color: MediaStore.image-enabled ? #2E7D32 : #8A5A00;
-        wrap: word-wrap;
-    }
-
-    HorizontalLayout {
-        spacing: 12px;
-
-        VerticalLayout {
-            spacing: 6px;
-
-            Text {
-                text: "默认宽度";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            SpinBox {
-                value <=> MediaStore.image-width;
-                minimum: 256;
-                maximum: 1024;
-                step-size: 64;
-            }
-        }
-
-        VerticalLayout {
-            spacing: 6px;
-
-            Text {
-                text: "默认高度";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            SpinBox {
-                value <=> MediaStore.image-height;
-                minimum: 256;
-                maximum: 1024;
-                step-size: 64;
-            }
-        }
-    }
-
-    Hint {
-        text: "尺寸为 256–1024，必须是 64 的倍数。使用纯 CPU FLUX 时建议 256，避免一次生成占用过多内存和时间。";
-    }
-
-    CheckBox {
-        text: "允许聊天 Agent 在本轮调用 generate_image 生成图片";
-        checked <=> MediaStore.image-allow-tool;
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-
-        StyledButton {
-            text: "保存图片设置";
-            clicked => {
-                MediaStore.save-image-settings(MediaStore.image-width, MediaStore.image-height, MediaStore.image-allow-tool);
-            }
-        }
-
-        StyledButton {
-            text: MediaStore.busy ? "正在刷新…" : "刷新服务器能力";
-            enabled: !MediaStore.busy;
-            clicked => {
-                MediaStore.refresh-capabilities();
-            }
-        }
-    }
-}
-
-component VoiceConfig inherits VerticalLayout {
-    padding: 18px;
-    spacing: 12px;
-
-    SectionTitle {
-        text: "语音生成";
-    }
-
-    Hint {
-        text: "语音识别、合成模型和设备由 Solvera 服务端的 .env 配置。这里设置客户端默认音色、语速和自动朗读行为。";
-    }
-
-    Text {
-        text: MediaStore.voice-status;
-        font-size: AppConfigManager.config.font-size;
-        color: MediaStore.voice-enabled ? #2E7D32 : #8A5A00;
-        wrap: word-wrap;
-    }
-
-    CheckBox {
-        text: "回答完成后自动朗读（仅新消息）";
-        checked <=> MediaStore.voice-auto-play;
-        enabled: MediaStore.voice-enabled;
-    }
-
-    HorizontalLayout {
-        spacing: 12px;
-
-        VerticalLayout {
-            spacing: 6px;
-            horizontal-stretch: 2;
-
-            Text {
-                text: "默认音色";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            ComboBox {
-                model: [
-                    "女声",
-                    "男声",
-                    "低音女声",
-                    "低音男声",
-                    "高音女声",
-                    "高音男声"
-                ];
-                current-index <=> MediaStore.voice-preset-index;
-                enabled: MediaStore.voice-enabled;
-            }
-        }
-
-        VerticalLayout {
-            spacing: 6px;
-            horizontal-stretch: 1;
-
-            Text {
-                text: "语速（%）";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            SpinBox {
-                value <=> MediaStore.voice-speed-percent;
-                minimum: 75;
-                maximum: 150;
-                step-size: 5;
-                enabled: MediaStore.voice-enabled;
-            }
-        }
-    }
-
-    Hint {
-        text: "语速范围 75–150，默认 100。角色专属音色和参考声音绑定在“角色”页中设置；参考声音优先于这里的默认音色。";
-    }
-
-    HorizontalLayout {
-        spacing: 8px;
-
-        StyledButton {
-            text: "保存语音设置";
-            clicked => {
-                MediaStore.save-voice-settings(MediaStore.voice-auto-play, MediaStore.voice-preset-index, MediaStore.voice-speed-percent);
-            }
-        }
-
-        StyledButton {
-            text: MediaStore.busy ? "正在刷新…" : "刷新服务器能力";
-            enabled: !MediaStore.busy;
-            clicked => {
-                MediaStore.refresh-capabilities();
-            }
-        }
+        duration: Theme.row;
+        easing: Theme.ease;
     }
 }
 
 component PersonaRow inherits Rectangle {
     in property <PersonaItem> item;
+    in property <int> index: 0;
 
-    height: 36px + AppConfigManager.config.font-size;
-    border-radius: 9px;
-    background: item.active ? #E9F0FF : (row-touch.has-hover ? #EEF2F7 : transparent);
+    height: max(44px, Theme.fs-small + 18px);
+    background: item.active ? Theme.signal : (row-touch.has-hover ? Theme.chip : transparent);
 
     row-touch := TouchArea {
         mouse-cursor: pointer;
@@ -346,132 +197,444 @@ component PersonaRow inherits Rectangle {
         }
     }
 
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.rule;
+        opacity: item.active ? 0 : 0.7;
+    }
+
     HorizontalLayout {
         padding-left: 12px;
-        padding-right: 8px;
+        padding-right: 12px;
+        spacing: 10px;
 
         Text {
+            width: 26px;
+            text: (root.index < 9 ? "0" : "") + "\{root.index + 1}";
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-field;
+            font-weight: 700;
+            color: Theme.ink-2;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
             text: item.name;
-            font-size: AppConfigManager.config.font-size;
-            color: item.active ? #24477F : #1F2933;
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-small;
+            font-weight: item.active ? 700 : 500;
+            color: Theme.ink;
             vertical-alignment: center;
             overflow: elide;
-            horizontal-stretch: 1;
         }
 
         if item.active: Text {
             text: "当前";
-            font-size: max(10px, AppConfigManager.config.font-size - 3px);
-            color: #4C7DF0;
+            font-family: Theme.font-ui;
+            font-size: Theme.fs-field;
+            font-weight: 700;
+            color: Theme.ink;
             vertical-alignment: center;
         }
     }
 }
 
-component CharacterConfig inherits VerticalLayout {
-    padding: 18px;
-    spacing: 10px;
+component BasicConfig inherits VerticalLayout {
+    padding: 24px;
+    spacing: 18px;
+    alignment: start;
 
-    SectionTitle {
-        text: "角色";
-    }
-
-    Hint {
-        text: "角色保存在 Solvera 服务端。这里可以切换当前角色，或修改名称与设定。";
+    SectionHead {
+        en: "GENERAL";
+        zh: "基础设置";
+        note: "字号会同时作用于聊天、按钮和设置窗口，并保存在本地配置里。";
     }
 
     Rectangle {
-        height: 128px;
-        border-radius: 12px;
+        background: Theme.panel;
+        border-color: Theme.rule;
         border-width: 1px;
-        border-color: #E1E6EE;
-        background: white;
 
-        ListView {
-            for persona in PersonaStore.personas: PersonaRow {
-                item: persona;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 20px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+
+                Text {
+                    text: "字体大小";
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-small;
+                    font-weight: 700;
+                    color: Theme.ink;
+                }
+
+                Text {
+                    text: "12–32 px。数字和英文会跟着一起缩放。";
+                    font-family: Theme.font-text;
+                    font-size: Theme.fs-field;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                }
             }
+
+            EfSizeStepper {
+                width: 210px;
+                value <=> AppConfigManager.config.font-size;
+                minimum: 12px;
+                maximum: 32px;
+                step: 1px;
+            }
+        }
+    }
+
+    Rectangle {
+        background: Theme.paper;
+        border-color: Theme.rule;
+        border-width: 1px;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 6px;
+
+            Eyebrow {
+                caption: "PREVIEW";
+                slash: true;
+            }
+
+            Text {
+                text: "这是正文预览。助手的长回复会按这个字号换行，行距保持宽松。";
+                font-family: Theme.font-text;
+                font-size: Theme.fs;
+                color: Theme.ink;
+                wrap: word-wrap;
+                line-height-factor: 1.55;
+            }
+        }
+    }
+
+    EfSwitch {
+        label: "深色主题";
+        note: "切换纸面与墨色；顶部命令栏在两套主题下都保持深色。";
+        checked <=> Theme.dark;
+        toggled => {
+            AppConfigManager.save-appearance(Theme.dark, Theme.reduced-motion);
+        }
+    }
+
+    EfSwitch {
+        label: "减少动态效果";
+        note: "关闭擦入、滑入和循环指示，只保留内容本身。";
+        checked <=> Theme.reduced-motion;
+        toggled => {
+            AppConfigManager.save-appearance(Theme.dark, Theme.reduced-motion);
         }
     }
 
     HorizontalLayout {
         spacing: 8px;
 
-        StyledButton {
+        EfButton {
+            text: "保存字体设置";
+            kind: ButtonKind.primary;
+            clicked => {
+                AppConfigManager.save-font-size(AppConfigManager.config.font-size);
+            }
+        }
+    }
+}
+
+component ImageConfig inherits VerticalLayout {
+    padding: 24px;
+    spacing: 18px;
+    alignment: start;
+
+    SectionHead {
+        en: "IMAGE";
+        zh: "图片生成";
+        note: "模型、设备和队列上限由 Solvera 服务端的 .env 配置。这里设置聊天请求里使用的客户端选项。";
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        EfState {
+            text: MediaStore.image-enabled ? "服务端可用" : "未启用";
+            kind: MediaStore.image-enabled ? StatusKind.done : StatusKind.off;
+        }
+
+        FieldText {
+            horizontal-stretch: 1;
+            text: MediaStore.image-status;
+            overflow: elide;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 14px;
+
+        EfStepper {
+            horizontal-stretch: 1;
+            label: "默认宽度";
+            unit: "PX";
+            value <=> MediaStore.image-width;
+            minimum: 256;
+            maximum: 1024;
+            step: 64;
+            disabled: !MediaStore.image-enabled;
+        }
+
+        EfStepper {
+            horizontal-stretch: 1;
+            label: "默认高度";
+            unit: "PX";
+            value <=> MediaStore.image-height;
+            minimum: 256;
+            maximum: 1024;
+            step: 64;
+            disabled: !MediaStore.image-enabled;
+        }
+    }
+
+    EfSwitch {
+        label: "允许聊天 Agent 调用 generate_image";
+        note: "关闭后，Agent 只能回复文字，生图按钮仍然可用。";
+        checked <=> MediaStore.image-allow-tool;
+    }
+
+    EfNotice {
+        text: "尺寸为 256–1024，必须是 64 的倍数。使用纯 CPU FLUX 时建议 256，避免一次生成占用过多内存和时间。";
+        flag: "说明";
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        EfButton {
+            text: "保存图片设置";
+            kind: ButtonKind.primary;
+            clicked => {
+                MediaStore.save-image-settings(MediaStore.image-width, MediaStore.image-height, MediaStore.image-allow-tool);
+            }
+        }
+
+        EfButton {
+            text: MediaStore.busy ? "正在刷新…" : "刷新服务器能力";
+            busy: MediaStore.busy;
+            disabled: MediaStore.busy;
+            clicked => {
+                MediaStore.refresh-capabilities();
+            }
+        }
+    }
+}
+
+component VoiceConfig inherits VerticalLayout {
+    padding: 24px;
+    spacing: 18px;
+    alignment: start;
+
+    private property <[string]> presets: [
+        "女声",
+        "男声",
+        "低音女声",
+        "低音男声",
+        "高音女声",
+        "高音男声"
+    ];
+
+    SectionHead {
+        en: "VOICE";
+        zh: "语音生成";
+        note: "识别与合成模型由服务端 .env 配置。这里设置客户端默认音色、语速和自动朗读。";
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        EfState {
+            text: MediaStore.voice-enabled ? "服务端可用" : "未启用";
+            kind: MediaStore.voice-enabled ? StatusKind.done : StatusKind.off;
+        }
+
+        FieldText {
+            horizontal-stretch: 1;
+            text: MediaStore.voice-status;
+            overflow: elide;
+        }
+    }
+
+    EfSwitch {
+        label: "回答完成后自动朗读";
+        note: "只朗读新消息；翻看历史不会触发。";
+        checked <=> MediaStore.voice-auto-play;
+        disabled: !MediaStore.voice-enabled;
+    }
+
+    EfChoice {
+        label: "默认音色";
+        options: root.presets;
+        index <=> MediaStore.voice-preset-index;
+        disabled: !MediaStore.voice-enabled;
+    }
+
+    EfStepper {
+        width: 260px;
+        label: "语速";
+        unit: "%";
+        value <=> MediaStore.voice-speed-percent;
+        minimum: 75;
+        maximum: 150;
+        step: 5;
+        disabled: !MediaStore.voice-enabled;
+    }
+
+    EfNotice {
+        text: "语速范围 75–150，默认 100。角色专属音色和参考声音在「角色」页设置；参考声音优先。";
+        flag: "说明";
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        EfButton {
+            text: "保存语音设置";
+            kind: ButtonKind.primary;
+            clicked => {
+                MediaStore.save-voice-settings(MediaStore.voice-auto-play, MediaStore.voice-preset-index, MediaStore.voice-speed-percent);
+            }
+        }
+
+        EfButton {
+            text: MediaStore.busy ? "正在刷新…" : "刷新服务器能力";
+            busy: MediaStore.busy;
+            disabled: MediaStore.busy;
+            clicked => {
+                MediaStore.refresh-capabilities();
+            }
+        }
+    }
+}
+
+component PersonaConfig inherits VerticalLayout {
+    padding: 24px;
+    spacing: 16px;
+    alignment: start;
+
+    private property <[string]> presets: [
+        "女声",
+        "男声",
+        "低音女声",
+        "低音男声",
+        "高音女声",
+        "高音男声"
+    ];
+
+    SectionHead {
+        en: "PERSONA";
+        zh: "角色";
+        note: "角色保存在 Solvera 服务端。这里可以切换当前角色，或修改名称、设定、图片和声音。";
+        count: "\{PersonaStore.personas.length} 个角色";
+    }
+
+    Rectangle {
+        height: 176px;
+        background: Theme.panel;
+        border-color: Theme.rule;
+        border-width: 1px;
+
+        ListView {
+            for persona[i] in PersonaStore.personas: PersonaRow {
+                item: persona;
+                index: i;
+            }
+        }
+
+        if PersonaStore.personas.length == 0: Text {
+            text: "服务端还没有角色。可以在本页底部新建一个。";
+            width: parent.width - 40px;
+            font-family: Theme.font-text;
+            font-size: Theme.fs-field;
+            color: Theme.ink-2;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        EfButton {
             text: "刷新角色";
             clicked => {
                 PersonaStore.refresh-personas();
             }
         }
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
     }
 
-    Text {
-        text: "角色名称";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
+    SubHead {
+        en: "PROFILE";
+        zh: "名称与设定";
     }
 
-    LineEdit {
+    EfTextField {
+        label: "角色名称";
+        placeholder: "角色名称";
         text <=> PersonaStore.edit-name;
-        placeholder-text: "角色名称";
-        enabled: PersonaStore.edit-id != "";
+        disabled: PersonaStore.edit-id == "";
     }
 
-    Text {
-        text: "角色设定";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    TextEdit {
+    EfTextField {
+        label: "角色设定";
+        placeholder: "描述角色的性格、说话方式和背景设定";
+        multiline: true;
+        field-height: 150px;
         text <=> PersonaStore.edit-core;
-        placeholder-text: "描述角色的性格、说话方式和背景设定";
-        wrap: word-wrap;
-        height: 150px;
-        enabled: PersonaStore.edit-id != "";
+        disabled: PersonaStore.edit-id == "";
     }
 
-    HorizontalLayout {
-        spacing: 8px;
-
-        StyledButton {
-            text: PersonaStore.busy ? "保存中…" : "保存角色";
-            enabled: !PersonaStore.busy && PersonaStore.edit-id != "";
-            clicked => {
-                PersonaStore.save-persona(PersonaStore.edit-id, PersonaStore.edit-name, PersonaStore.edit-core, PersonaStore.edit-revision);
-            }
+    EfButton {
+        text: PersonaStore.busy ? "保存中…" : "保存角色";
+        kind: ButtonKind.primary;
+        busy: PersonaStore.busy;
+        disabled: PersonaStore.busy || PersonaStore.edit-id == "";
+        clicked => {
+            PersonaStore.save-persona(PersonaStore.edit-id, PersonaStore.edit-name, PersonaStore.edit-core, PersonaStore.edit-revision);
         }
     }
 
-    Rectangle {
-        height: 1px;
-        background: #E5E9F0;
+    Divider { }
+
+    SubHead {
+        en: "PORTRAIT";
+        zh: "角色图片";
     }
 
     Text {
-        text: "角色图片";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    Hint {
-        text: "未设置时显示内置默认图。支持 PNG、JPEG、SVG 和 GIF，GIF 动图会自动播放；可一次选择多张，每次启动随机显示其中一张。再次选择会替换当前列表。";
+        text: "未设置时显示内置默认图。支持 PNG、JPEG、SVG 和 GIF；GIF 会自动播放；可一次选择多张，每次启动随机显示其中一张。再次选择会替换当前列表。";
+        font-family: Theme.font-text;
+        font-size: Theme.fs-field;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.5;
     }
 
     HorizontalLayout {
-        spacing: 12px;
+        spacing: 14px;
 
         Rectangle {
-            width: 84px;
-            height: 84px;
-            border-radius: 12px;
-            background: #F2F5FA;
+            width: 96px;
+            height: 96px;
+            background: Theme.paper;
+            border-color: Theme.rule;
             border-width: 1px;
-            border-color: #E1E6EE;
             clip: true;
 
             CharacterAvatar {
@@ -484,168 +647,156 @@ component CharacterConfig inherits VerticalLayout {
         }
 
         VerticalLayout {
+            horizontal-stretch: 1;
             spacing: 8px;
 
             HorizontalLayout {
                 spacing: 8px;
 
-                StyledButton {
+                EfButton {
                     text: "选择图片…";
-                    enabled: PersonaStore.edit-id != "";
+                    disabled: PersonaStore.edit-id == "";
                     clicked => {
                         PersonaStore.choose-persona-images();
                     }
                 }
 
-                StyledButton {
+                EfButton {
                     text: "恢复默认";
-                    enabled: PersonaStore.edit-images.length > 0;
+                    disabled: PersonaStore.edit-images.length == 0;
                     clicked => {
                         PersonaStore.clear-persona-images();
                     }
                 }
             }
 
-            Text {
+            FieldText {
                 text: PersonaStore.edit-images.length == 0 ? "当前使用默认图片" : "已选择 \{PersonaStore.edit-images.length} 张图片";
-                font-size: max(10px, AppConfigManager.config.font-size - 3px);
-                color: #7A8694;
-                wrap: word-wrap;
             }
         }
     }
 
-    Rectangle {
-        visible: PersonaStore.edit-images.length > 0;
-        height: min(78px, 22px * PersonaStore.edit-images.length);
-        border-radius: 10px;
-        background: #F7F9FC;
+    if PersonaStore.edit-images.length > 0: Rectangle {
+        private property <length> row-height: max(24px, Theme.fs-mini + 12px);
+        height: min(row-height * 4 + 8px, row-height * PersonaStore.edit-images.length + 8px);
+        background: Theme.paper;
+        border-color: Theme.rule;
         border-width: 1px;
-        border-color: #E1E6EE;
-        clip: true;
 
         ListView {
-            for image in PersonaStore.edit-images: Text {
-                text: image;
-                x: 10px;
-                width: parent.width - 20px;
-                height: 22px;
-                vertical-alignment: center;
-                font-size: max(10px, AppConfigManager.config.font-size - 3px);
-                color: #47525F;
-                overflow: elide;
+            for image[i] in PersonaStore.edit-images: Rectangle {
+                height: max(24px, Theme.fs-mini + 12px);
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+
+                    Text {
+                        text: (i < 9 ? "0" : "") + "\{i + 1}";
+                        font-family: Theme.font-ui;
+                        font-size: Theme.fs-mini;
+                        font-weight: 700;
+                        color: Theme.ink-2;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: image;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.fs-field;
+                        color: Theme.ink-2;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
         }
     }
 
-    Rectangle {
-        height: 1px;
-        background: #E5E9F0;
+    Divider { }
+
+    SubHead {
+        en: "VOICE PRESET";
+        zh: "角色语音";
     }
 
     Text {
-        text: "角色语音";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    Hint {
-        text: "为当前角色设置服务器合成语音。参考声音需为 2–15 秒、16-bit PCM WAV，最多 3 MiB；导入后该角色的回复会优先使用参考声音朗读。";
-    }
-
-    Text {
-        text: PersonaStore.voice-summary;
-        font-size: max(10px, AppConfigManager.config.font-size - 2px);
-        color: PersonaStore.voice-reference-enabled ? #2E7D32 : #47525F;
+        text: "为当前角色设置服务器合成语音。参考声音需为 2–15 秒、16-bit PCM WAV，最多 3 MiB；绑定后该角色的回复会优先用参考声音朗读。";
+        font-family: Theme.font-text;
+        font-size: Theme.fs-field;
+        color: Theme.ink-2;
         wrap: word-wrap;
+        line-height-factor: 1.5;
     }
 
-    HorizontalLayout {
-        spacing: 12px;
-
-        VerticalLayout {
-            spacing: 6px;
-            horizontal-stretch: 2;
-
-            Text {
-                text: "音色预设";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            ComboBox {
-                model: [
-                    "女声",
-                    "男声",
-                    "低音女声",
-                    "低音男声",
-                    "高音女声",
-                    "高音男声"
-                ];
-                current-index <=> PersonaStore.voice-preset-index;
-                enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy;
-            }
-        }
-
-        VerticalLayout {
-            spacing: 6px;
-            horizontal-stretch: 1;
-
-            Text {
-                text: "语速（%）";
-                font-size: AppConfigManager.config.font-size;
-                color: #47525F;
-            }
-
-            SpinBox {
-                value <=> PersonaStore.voice-speed-percent;
-                minimum: 75;
-                maximum: 150;
-                step-size: 5;
-                enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy;
-            }
-        }
+    FieldText {
+        text: PersonaStore.voice-summary;
+        color: Theme.ink;
     }
 
-    StyledButton {
+    EfChoice {
+        label: "音色预设";
+        options: root.presets;
+        index <=> PersonaStore.voice-preset-index;
+        disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy;
+    }
+
+    EfStepper {
+        width: 260px;
+        label: "语速";
+        unit: "%";
+        value <=> PersonaStore.voice-speed-percent;
+        minimum: 75;
+        maximum: 150;
+        step: 5;
+        disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy;
+    }
+
+    EfButton {
         text: PersonaStore.voice-busy ? "保存中…" : "保存角色音色预设";
-        enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy;
+        busy: PersonaStore.voice-busy;
+        disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy;
         clicked => {
             PersonaStore.save-persona-voice(PersonaStore.voice-preset-index, PersonaStore.voice-speed-percent);
         }
     }
 
-    Rectangle {
-        height: 1px;
-        background: #E5E9F0;
+    Divider { }
+
+    SubHead {
+        en: "REFERENCE AUDIO";
+        zh: "导入参考声音";
     }
 
     Text {
-        text: "导入参考声音";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    Hint {
         text: "请只使用本人、明确授权或有权使用的合成声音样本，不得用于冒充他人。参考音频不会发送给大语言模型。";
+        font-family: Theme.font-text;
+        font-size: Theme.fs-field;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.5;
     }
 
     // 说明按钮为什么不可用：参考声音由服务端的 VOICE_REFERENCE_ENABLED 控制。
     HorizontalLayout {
-        spacing: 8px;
+        spacing: 10px;
 
         Text {
-            text: MediaStore.voice-reference-enabled ? "服务端已启用参考声音，可以选择 WAV 导入。" : (MediaStore.voice-enabled ? "服务端未启用参考声音（VOICE_REFERENCE_ENABLED=0）。在服务端启用并重启后，点右侧“刷新能力”。" : "服务端未启用语音生成（VOICE_PROVIDER=disabled）。");
-            font-size: max(10px, AppConfigManager.config.font-size - 2px);
-            color: MediaStore.voice-reference-enabled ? #2E7D32 : #8A5A00;
+            text: MediaStore.voice-reference-enabled ? "服务端已启用参考声音，可以选择 WAV 导入。" : (MediaStore.voice-enabled ? "服务端未启用参考声音（VOICE_REFERENCE_ENABLED=0）。启用并重启后，点右侧「刷新能力」。" : "服务端未启用语音生成（VOICE_PROVIDER=disabled）。");
+            font-family: Theme.font-text;
+            font-size: Theme.fs-field;
+            color: Theme.ink;
             wrap: word-wrap;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
 
-        StyledButton {
+        EfButton {
             text: MediaStore.busy ? "刷新中…" : "刷新能力";
-            enabled: !MediaStore.busy;
+            busy: MediaStore.busy;
+            disabled: MediaStore.busy;
             clicked => {
                 MediaStore.refresh-capabilities();
             }
@@ -653,85 +804,88 @@ component CharacterConfig inherits VerticalLayout {
     }
 
     HorizontalLayout {
-        spacing: 8px;
+        spacing: 10px;
 
-        StyledButton {
+        EfButton {
             text: "选择 WAV…";
-            enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy && MediaStore.voice-reference-enabled;
+            disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy || !MediaStore.voice-reference-enabled;
             clicked => {
                 PersonaStore.choose-persona-voice();
             }
         }
 
-        Text {
-            text: PersonaStore.voice-file-ready ? PersonaStore.voice-file-name : "尚未选择参考 WAV";
-            font-size: max(10px, AppConfigManager.config.font-size - 3px);
-            color: PersonaStore.voice-file-ready ? #2E7D32 : #7A8694;
-            vertical-alignment: center;
-            overflow: elide;
+        FieldText {
             horizontal-stretch: 1;
+            text: PersonaStore.voice-file-ready ? PersonaStore.voice-file-name : "尚未选择参考 WAV";
+            color: PersonaStore.voice-file-ready ? Theme.ink : Theme.ink-2;
+            overflow: elide;
         }
     }
 
-    TextEdit {
+    EfTextField {
+        label: "参考音频原文";
+        placeholder: "可留空，由服务器语音识别转写";
+        multiline: true;
+        field-height: 64px;
         text <=> PersonaStore.voice-reference-text;
-        placeholder-text: "参考音频说的原文（可留空，由服务器语音识别转写）";
-        wrap: word-wrap;
-        height: 64px;
-        enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy;
+        disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy;
     }
 
-    CheckBox {
-        text: "我确认拥有该参考声音的授权，允许服务器用它合成角色语音";
+    EfSwitch {
+        label: "我确认拥有该参考声音的授权";
+        note: "允许服务器用它合成这个角色的语音。";
         checked <=> PersonaStore.voice-consent;
-        enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy && MediaStore.voice-reference-enabled;
+        disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy || !MediaStore.voice-reference-enabled;
     }
 
     HorizontalLayout {
         spacing: 8px;
 
-        StyledButton {
+        EfButton {
             text: PersonaStore.voice-busy ? "处理中…" : "导入并绑定";
-            enabled: PersonaStore.edit-id != "" && PersonaStore.voice-file-ready && PersonaStore.voice-consent && !PersonaStore.voice-busy && MediaStore.voice-reference-enabled;
+            kind: ButtonKind.primary;
+            busy: PersonaStore.voice-busy;
+            disabled: PersonaStore.edit-id == "" || !PersonaStore.voice-file-ready || !PersonaStore.voice-consent || PersonaStore.voice-busy || !MediaStore.voice-reference-enabled;
             clicked => {
                 PersonaStore.bind-persona-voice(PersonaStore.voice-reference-text, PersonaStore.voice-consent);
             }
         }
 
-        StyledButton {
+        EfButton {
             text: "解除声音绑定";
-            enabled: PersonaStore.edit-id != "" && !PersonaStore.voice-busy;
+            kind: ButtonKind.danger;
+            disabled: PersonaStore.edit-id == "" || PersonaStore.voice-busy;
             clicked => {
                 PersonaStore.clear-persona-voice();
             }
         }
     }
 
-    Rectangle {
-        height: 1px;
-        background: #E5E9F0;
+    Divider { }
+
+    SubHead {
+        en: "NEW PERSONA";
+        zh: "新建角色";
     }
 
-    Text {
-        text: "新建角色";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    LineEdit {
+    EfTextField {
+        label: "新角色名称";
+        placeholder: "新角色名称";
         text <=> PersonaStore.new-name;
-        placeholder-text: "新角色名称";
     }
 
-    TextEdit {
+    EfTextField {
+        label: "新角色设定";
+        multiline: true;
+        field-height: 96px;
         text <=> PersonaStore.new-core;
-        wrap: word-wrap;
-        height: 96px;
     }
 
-    StyledButton {
+    EfButton {
         text: PersonaStore.busy ? "创建中…" : "创建角色";
-        enabled: !PersonaStore.busy && PersonaStore.new-name != "";
+        kind: ButtonKind.primary;
+        busy: PersonaStore.busy;
+        disabled: PersonaStore.busy || PersonaStore.new-name == "";
         clicked => {
             PersonaStore.create-persona(PersonaStore.new-name, PersonaStore.new-core);
         }
@@ -739,101 +893,92 @@ component CharacterConfig inherits VerticalLayout {
 }
 
 component ServerConfig inherits VerticalLayout {
-    padding: 18px;
-    spacing: 10px;
+    padding: 24px;
+    spacing: 16px;
+    alignment: start;
 
-    SectionTitle {
-        text: "服务器";
+    SectionHead {
+        en: "SERVER";
+        zh: "服务器";
+        note: "桌面端通过同一个 HTTP 端口访问聊天、记忆、图片和语音接口。";
     }
 
-    Hint {
-        text: "Solvera 桌面端通过同一个 HTTP 端口访问聊天、记忆、图片和语音接口。";
+    HorizontalLayout {
+        spacing: 10px;
+
+        EfState {
+            text: ServerStore.status;
+            kind: ServerStore.status == "已连接" ? StatusKind.done : StatusKind.off;
+        }
+
+        FieldText {
+            horizontal-stretch: 1;
+            text: ServerStore.account == "" ? "未登录" : "用户账号 │ \{ServerStore.account}";
+        }
+
+        if ServerStore.version != "": FieldText {
+            text: "版本 │ \{ServerStore.version}";
+        }
     }
 
-    Hint {
-        text: "用户令牌填 create-user 输出中的 token 字段（不是 token_id），令牌原文只显示一次，可用右侧按钮复制。";
-    }
-
-    Text {
-        text: "服务器地址";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    LineEdit {
+    EfTextField {
+        label: "服务器地址";
+        placeholder: "http://127.0.0.1:8000";
         text <=> ServerStore.url;
-        placeholder-text: "http://127.0.0.1:8000";
-    }
-
-    Text {
-        text: "用户令牌";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
     }
 
     HorizontalLayout {
         spacing: 8px;
 
-        LineEdit {
-            text <=> ServerStore.token;
-            placeholder-text: "create-user 输出中的 token（不是 token_id）";
-            input-type: password;
+        EfTextField {
             horizontal-stretch: 1;
+            label: "用户令牌";
+            placeholder: "create-user 输出中的 token（不是 token_id）";
+            password: true;
+            text <=> ServerStore.token;
         }
 
-        StyledButton {
+        EfButton {
             text: "复制";
-            width: AppConfigManager.config.font-size * 3 + 30px;
-            enabled: ServerStore.token != "";
+            button-width: 92px;
+            disabled: ServerStore.token == "";
             clicked => {
                 ServerStore.copy-token();
             }
         }
     }
 
+    EfNotice {
+        text: "用户令牌填 create-user 输出中的 token 字段（不是 token_id）。令牌原文只显示一次，请私下保存。";
+        flag: "仅一次";
+    }
+
     HorizontalLayout {
         spacing: 8px;
 
-        StyledButton {
+        EfButton {
             text: ServerStore.busy ? "连接中…" : "保存并连接";
-            enabled: !ServerStore.busy;
+            kind: ButtonKind.primary;
+            busy: ServerStore.busy;
+            disabled: ServerStore.busy;
             clicked => {
                 ServerStore.save(ServerStore.url, ServerStore.token);
             }
         }
 
-        StyledButton {
+        EfButton {
             text: "测试连接";
-            enabled: !ServerStore.busy;
+            disabled: ServerStore.busy;
             clicked => {
                 ServerStore.test(ServerStore.url, ServerStore.token);
             }
         }
     }
 
-    Text {
-        text: "状态：\{ServerStore.status}";
-        font-size: AppConfigManager.config.font-size;
-        color: ServerStore.status == "已连接" ? #2E7D32 : #47525F;
-        wrap: word-wrap;
-    }
+    Divider { }
 
-    Text {
-        text: "用户账号：\{ServerStore.account}";
-        visible: ServerStore.account != "";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    Text {
-        text: ServerStore.version == "" ? "" : "服务端版本：\{ServerStore.version}";
-        visible: ServerStore.version != "";
-        font-size: AppConfigManager.config.font-size;
-        color: #47525F;
-    }
-
-    Hint {
-        text: "本地配置：\{ServerStore.config-path}";
+    MonoText {
+        text: "本地配置 │ \{ServerStore.config-path}";
     }
 }
 
@@ -842,6 +987,8 @@ export component SettingPage inherits Rectangle {
     height: 100%;
 
     in-out property <int> current_id: 0;
+    in property <length> panel-max-height: 720px;
+    in property <length> initial-scroll-y: 0px;
 
     // 进入角色/语音页时重新读取服务端能力。服务端修改 VOICE_REFERENCE_ENABLED
     // 或重启后，按钮状态不至于一直停留在旧值。
@@ -859,108 +1006,175 @@ export component SettingPage inherits Rectangle {
     }
 
     Rectangle {
-        background: #1F29335C;
+        background: Theme.scrim;
     }
 
-    card := Rectangle {
-        width: min(880px, parent.width - 40px);
-        height: min(660px, parent.height - 40px);
+    panel := Rectangle {
+        width: min(980px, parent.width - 40px);
+        height: min(root.panel-max-height, parent.height - 40px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
 
-        background: white;
-        border-radius: 20px;
-        drop-shadow-blur: 15px;
-        drop-shadow-color: #7A8694;
-        drop-shadow-offset-y: 5px;
+        background: Theme.panel;
+        border-color: Theme.ink;
+        border-width: 1px;
 
         // Absorb clicks so they do not reach the dim backdrop.
         TouchArea { }
 
         VerticalLayout {
             Rectangle {
-                background: #F7F9FC;
-                border-top-left-radius: 20px;
-                border-top-right-radius: 20px;
-                height: 34px + AppConfigManager.config.font-size;
+                height: max(76px, Theme.fs-title + Theme.fs-eyebrow + 26px);
+                background: Theme.panel;
 
                 HorizontalLayout {
-                    padding-left: 15px;
-                    padding-right: 8px;
+                    cross-axis-alignment: center;
+                    padding-left: 22px;
+                    padding-right: 14px;
+                    spacing: 16px;
 
-                    Text {
-                        text: "设置";
-                        color: black;
-                        font-size: AppConfigManager.config.font-size;
-                        vertical-alignment: TextVerticalAlignment.center;
-                        horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+
+                        Eyebrow {
+                            caption: "SETTINGS";
+                            slash: true;
+                        }
+
+                        Text {
+                            text: "设置";
+                            font-family: Theme.font-ui;
+                            font-size: Theme.fs-title;
+                            font-weight: 800;
+                            color: Theme.ink;
+                        }
                     }
 
                     Rectangle {
-                        width: 26px;
-                        height: 26px;
-                        border-radius: 7px;
-                        background: close-touch.has-hover ? #E3E8F0 : transparent;
-                        cross-axis-self-alignment: center;
+                        horizontal-stretch: 1;
+                    }
 
-                        Text {
-                            text: "×";
-                            font-size: AppConfigManager.config.font-size;
-                            color: #47525F;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                    EfState {
+                        text: ServerStore.status;
+                        kind: ServerStore.status == "已连接" ? StatusKind.done : StatusKind.off;
+                    }
 
-                        close-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                SettingsStore.visible = false;
-                            }
+                    CloseButton {
+                        clicked => {
+                            SettingsStore.visible = false;
                         }
                     }
                 }
             }
+
+            Divider { }
 
             HorizontalLayout {
                 vertical-stretch: 1;
 
                 Rectangle {
-                    horizontal-stretch: 1;
-                    background: #E8EAEC;
-                    border-bottom-left-radius: 20px;
+                    width: max(200px, Theme.fs * 7.5);
+                    background: Theme.paper;
+
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.rule;
+                    }
 
                     VerticalLayout {
-                        padding: 15px;
+                        padding-top: 14px;
+                        padding-bottom: 14px;
+                        spacing: 3px;
 
-                        ListView {
-                            for tab in [
-                                { id: 0, text: "基础" },
-                                { id: 1, text: "角色" },
-                                { id: 2, text: "图片" },
-                                { id: 3, text: "语音" },
-                                { id: 4, text: "服务器" }
-                            ]: Tab {
-                                id: tab.id;
-                                text: tab.text;
-                                current_id <=> current_id;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-bottom: 6px;
+
+                            Eyebrow {
+                                caption: "SECTIONS";
+                                slash: true;
+                            }
+                        }
+
+                        NavRow {
+                            number: "01";
+                            zh: "基础";
+                            en: "GENERAL";
+                            id: 0;
+                            current-id <=> current_id;
+                        }
+
+                        NavRow {
+                            number: "02";
+                            zh: "角色";
+                            en: "PERSONA";
+                            id: 1;
+                            current-id <=> current_id;
+                        }
+
+                        NavRow {
+                            number: "03";
+                            zh: "图片";
+                            en: "IMAGE";
+                            id: 2;
+                            current-id <=> current_id;
+                        }
+
+                        NavRow {
+                            number: "04";
+                            zh: "语音";
+                            en: "VOICE";
+                            id: 3;
+                            current-id <=> current_id;
+                        }
+
+                        NavRow {
+                            number: "05";
+                            zh: "服务器";
+                            en: "SERVER";
+                            id: 4;
+                            current-id <=> current_id;
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 10px;
+
+                            FieldText {
+                                text: "SOLVERA │ 客户端设置";
                             }
                         }
                     }
                 }
 
-                Rectangle {
-                    horizontal-stretch: 4;
-                    border-bottom-right-radius: 20px;
+                PageScroll {
+                    content-pad: 0px;
+                    horizontal-stretch: 1;
+                    initial-scroll-y: root.initial-scroll-y;
 
-                    ScrollView {
-                        if (current_id == 0): BaseConfig { }
-                        if (current_id == 1): CharacterConfig { }
-                        if (current_id == 2): ImageConfig { }
-                        if (current_id == 3): VoiceConfig { }
-                        if (current_id == 4): ServerConfig { }
-                    }
+                    if (current_id == 0): BasicConfig { }
+                    if (current_id == 1): PersonaConfig { }
+                    if (current_id == 2): ImageConfig { }
+                    if (current_id == 3): VoiceConfig { }
+                    if (current_id == 4): ServerConfig { }
                 }
             }
+        }
+
+        // 顶部墨色页签最后绘制，不会被页头白底盖住。
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 72px;
+            height: 5px;
+            background: Theme.ink;
         }
     }
 }

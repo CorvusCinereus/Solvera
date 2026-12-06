@@ -1,0 +1,82 @@
+// Solvera 对话客户端 — 终末地风味设计变量
+// 变体卡：standard / neutral / standard / grid / standard / full
+// 强调色只用于「当前位置、可操作内容、醒目提醒」，只做填充。
+import "fonts/Saira.ttf";
+import { AppConfigManager } from "config.slint";
+
+export global Theme {
+    // 外观。界面里的开关直接写入这里。
+    in-out property <bool> dark: false;
+    in-out property <bool> reduced-motion: false;
+
+    // 纸面与墨色
+    in property <color> paper: dark ? #191919 : #F4F4F2;
+    in property <color> panel: dark ? #222222 : #FFFFFF;
+    in property <color> ink: dark ? #EDEDED : #161616;
+    in property <color> ink-2: dark ? #A3A3A3 : #5C5C5C;
+    in property <color> rule: dark ? #353535 : #D9D9D6;
+    in property <color> chip: dark ? #2E2E2E : #E4E4E0;
+
+    // 唯一强调色
+    in property <color> signal: #FFFA00;
+    in property <color> on-signal: #161616;
+    in property <color> trace: dark ? #FFFA00 : #161616;
+
+    // 编号标签
+    in property <color> tag-bg: dark ? #3A3A3A : #161616;
+    in property <color> tag-fg: dark ? #EDEDED : #FFFFFF;
+
+    // 只给删除使用
+    in property <color> danger: dark ? #FF8A7A : #B3261E;
+    in property <color> on-danger: dark ? #161616 : #FFFFFF;
+
+    in property <color> scrim: dark ? #000000A8 : #1616168C;
+
+    // 命令栏两套主题下都是深色
+    in property <color> cmd: #161616;
+    in property <color> cmd-text: #EDEDED;
+    in property <color> cmd-muted: #A3A3A3;
+    in property <color> cmd-rule: #353535;
+
+    // 三色条
+    in property <color> tri-a: #FF00F0;
+    in property <color> tri-b: #FFFA00;
+    in property <color> tri-c: #00FFA2;
+
+    // 质感
+    in property <color> grid-line: dark ? #EDEDED0C : #16161608;
+    in property <color> hatch-line: dark ? #EDEDED30 : #1616162E;
+
+    // 字体
+    in property <string> font-ui: "Saira";
+    in property <string> font-text: "Noto Sans CJK SC";
+    in property <string> font-mono: "monospace";
+
+    // 字号：跟随设置在「基础」里的字体大小，正文之外按比例缩放。
+    in property <length> fs: clamp(AppConfigManager.config.font-size, 12px, 32px);
+    in property <length> fs-mini: max(9px, fs * 0.56);
+    in property <length> fs-field: max(10px, fs * 0.69);
+    in property <length> fs-eyebrow: max(10px, fs * 0.625);
+    in property <length> fs-small: max(12px, fs * 0.8125);
+    in property <length> fs-heading: fs * 1.125;
+    in property <length> fs-title: fs * 1.375;
+    in property <length> fs-display: fs * 2.1;
+
+    // 尺寸
+    in property <length> cut: 7px;
+    in property <length> cut-button: 8px;
+    in property <length> page-pad: 32px;
+    in property <length> panel-pad: 20px;
+
+    // 动效：短、硬、机械；减少动效时全部归零
+    in property <duration> press: reduced-motion ? 0ms : 100ms;
+    in property <duration> row: reduced-motion ? 0ms : 200ms;
+    in property <duration> wipe: reduced-motion ? 0ms : 280ms;
+    in property <duration> come: reduced-motion ? 0ms : 320ms;
+    in property <duration> shutter: reduced-motion ? 0ms : 360ms;
+    in property <duration> dialog-in: reduced-motion ? 0ms : 280ms;
+    in property <duration> dialog-out: reduced-motion ? 0ms : 180ms;
+    in property <easing> snap: cubic-bezier(0.16, 1, 0.3, 1);
+    in property <easing> mech: cubic-bezier(0.7, 0, 0.2, 1);
+    in property <easing> ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}

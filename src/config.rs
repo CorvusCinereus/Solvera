@@ -24,6 +24,8 @@ const SCHEMA_VERSION: i64 = 2;
 const KEY_SERVER_URL: &str = "server.url";
 const KEY_SERVER_TOKEN: &str = "server.token";
 const KEY_FONT_SIZE: &str = "ui.font_size";
+const KEY_DARK_THEME: &str = "ui.dark_theme";
+const KEY_REDUCED_MOTION: &str = "ui.reduced_motion";
 const KEY_ACTIVE_PERSONA: &str = "state.active_persona";
 const KEY_ACTIVE_CONVERSATION: &str = "state.active_conversation";
 const KEY_IMAGE_WIDTH: &str = "media.image_width";
@@ -113,6 +115,8 @@ pub struct StoredSettings {
     pub server_url: String,
     pub server_token: String,
     pub font_size: f32,
+    pub dark_theme: bool,
+    pub reduced_motion: bool,
     pub active_persona_id: Option<String>,
     pub active_conversation_id: Option<String>,
     pub image_width: u32,
@@ -129,6 +133,8 @@ impl Default for StoredSettings {
             server_url: DEFAULT_SERVER_URL.to_string(),
             server_token: String::new(),
             font_size: DEFAULT_FONT_SIZE,
+            dark_theme: false,
+            reduced_motion: false,
             active_persona_id: None,
             active_conversation_id: None,
             image_width: DEFAULT_IMAGE_SIZE,
@@ -248,6 +254,14 @@ impl ConfigStore {
             settings.font_size = font_size.clamp(12.0, 32.0);
         }
 
+        if let Some(value) = self.setting(KEY_DARK_THEME)? {
+            settings.dark_theme = parse_bool(&value);
+        }
+
+        if let Some(value) = self.setting(KEY_REDUCED_MOTION)? {
+            settings.reduced_motion = parse_bool(&value);
+        }
+
         settings.active_persona_id = self.setting(KEY_ACTIVE_PERSONA)?;
         settings.active_conversation_id = self.setting(KEY_ACTIVE_CONVERSATION)?;
 
@@ -297,6 +311,14 @@ impl ConfigStore {
 
     pub fn save_font_size(&self, font_size: f32) -> Result<(), ConfigError> {
         self.set_setting(KEY_FONT_SIZE, &font_size.clamp(12.0, 32.0).to_string())
+    }
+
+    pub fn save_appearance(&self, dark_theme: bool, reduced_motion: bool) -> Result<(), ConfigError> {
+        self.set_setting(KEY_DARK_THEME, if dark_theme { "true" } else { "false" })?;
+        self.set_setting(
+            KEY_REDUCED_MOTION,
+            if reduced_motion { "true" } else { "false" },
+        )
     }
 
     pub fn save_image_settings(

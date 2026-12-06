@@ -1,0 +1,241 @@
+// 基础表面：切角、面板、三色条、斜线纹、网格底。
+import { Theme } from "../theme.slint";
+import { CutCorner } from "../types.slint";
+
+// 切掉一个角的块。只有可点击的东西才应该用切角。
+export component CutBox inherits Rectangle {
+    in property <color> fill: Theme.chip;
+    in property <color> outline: transparent;
+    in property <length> outline-width: 1px;
+    in property <length> cut: Theme.cut;
+    in property <CutCorner> corner: CutCorner.br;
+
+    background: transparent;
+
+    if corner == CutCorner.none: Rectangle {
+        background: root.fill;
+        border-color: root.outline;
+        border-width: root.outline-width;
+    }
+
+    if corner == CutCorner.br: Path {
+        fill: root.fill;
+        stroke: root.outline;
+        stroke-width: root.outline-width;
+
+        MoveTo {
+            x: 0;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: (root.height - root.cut) / 1px;
+        }
+
+        LineTo {
+            x: (root.width - root.cut) / 1px;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: 0;
+            y: root.height / 1px;
+        }
+
+        Close { }
+    }
+
+    if corner == CutCorner.bl: Path {
+        fill: root.fill;
+        stroke: root.outline;
+        stroke-width: root.outline-width;
+
+        MoveTo {
+            x: 0;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: root.cut / 1px;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: 0;
+            y: (root.height - root.cut) / 1px;
+        }
+
+        Close { }
+    }
+
+    if corner == CutCorner.tr: Path {
+        fill: root.fill;
+        stroke: root.outline;
+        stroke-width: root.outline-width;
+
+        MoveTo {
+            x: 0;
+            y: 0;
+        }
+
+        LineTo {
+            x: (root.width - root.cut) / 1px;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: root.cut / 1px;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: 0;
+            y: root.height / 1px;
+        }
+
+        Close { }
+    }
+
+    if corner == CutCorner.tl: Path {
+        fill: root.fill;
+        stroke: root.outline;
+        stroke-width: root.outline-width;
+
+        MoveTo {
+            x: root.cut / 1px;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: 0;
+        }
+
+        LineTo {
+            x: root.width / 1px;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: 0;
+            y: root.height / 1px;
+        }
+
+        LineTo {
+            x: 0;
+            y: root.cut / 1px;
+        }
+
+        Close { }
+    }
+}
+
+// 一块看板：白板、细线边界、顶边一段粗墨页签。看板本身不可点，所以是直角。
+export component EfPanel inherits Rectangle {
+    in property <length> body-pad: Theme.panel-pad;
+    in property <bool> tab: true;
+    in property <length> tab-width: 56px;
+
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.rule;
+
+    if tab: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.tab-width;
+        height: 5px;
+        background: Theme.ink;
+    }
+
+    VerticalLayout {
+        padding: root.body-pad;
+        @children
+    }
+}
+
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.rule;
+}
+
+export component StrongRule inherits Rectangle {
+    height: 1px;
+    background: Theme.ink;
+}
+
+export component TriStrip inherits Rectangle {
+    height: 3px;
+    background: transparent;
+
+    HorizontalLayout {
+        Rectangle {
+            background: Theme.tri-a;
+        }
+
+        Rectangle {
+            background: Theme.tri-b;
+        }
+
+        Rectangle {
+            background: Theme.tri-c;
+        }
+    }
+}
+
+// 45° 斜线纹。用于空状态、处理中和禁用。
+export component Hatch inherits Rectangle {
+    in property <color> line-color: Theme.hatch-line;
+    clip: true;
+    background: transparent;
+
+    for i in Math.ceil((root.width + root.height) / 9.2px): Rectangle {
+        x: i * 9.2px - root.height;
+        y: -4px;
+        width: 1.5px;
+        height: root.height + 8px;
+        background: root.line-color;
+        transform-rotation: 45deg;
+        transform-origin: { x: 0px, y: root.height / 2 };
+    }
+}
+
+// 极淡的网格底纹，只作为页面质感，不参与任何信息表达。
+export component GroundGrid inherits Rectangle {
+    background: transparent;
+    for i in Math.ceil(root.width / 72px): Rectangle {
+        x: i * 72px;
+        y: 0;
+        width: 1px;
+        height: root.height;
+        background: Theme.grid-line;
+    }
+    for j in Math.ceil(root.height / 72px): Rectangle {
+        x: 0;
+        y: j * 72px;
+        width: root.width;
+        height: 1px;
+        background: Theme.grid-line;
+    }
+}

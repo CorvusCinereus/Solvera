@@ -1,0 +1,244 @@
+// 文字级部件：眉标、标题对、页头、字段、提示、空状态、页面滚动。
+import { Theme } from "../theme.slint";
+import { Hatch } from "surfaces.slint";
+
+export component Eyebrow inherits Text {
+    in property <string> caption: "";
+    in property <bool> slash: false;
+    text: (slash ? "// " : "") + caption;
+    font-family: Theme.font-ui;
+    font-size: Theme.fs-eyebrow;
+    font-weight: 600;
+    letter-spacing: max(0.6px, Theme.fs * 0.09);
+    color: Theme.ink-2;
+    vertical-alignment: center;
+}
+
+export component PairTitle inherits VerticalLayout {
+    in property <string> en: "";
+    in property <string> zh: "";
+    spacing: 2px;
+
+    Eyebrow {
+        caption: root.en;
+        slash: true;
+    }
+
+    Text {
+        text: root.zh;
+        font-family: Theme.font-ui;
+        font-size: Theme.fs-heading;
+        font-weight: 700;
+        color: Theme.ink;
+        vertical-alignment: center;
+    }
+}
+
+export component FieldText inherits Text {
+    font-family: Theme.font-ui;
+    font-size: Theme.fs-field;
+    font-weight: 500;
+    letter-spacing: 0.35px;
+    color: Theme.ink-2;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component MonoText inherits Text {
+    font-family: Theme.font-mono;
+    font-size: Theme.fs-field;
+    color: Theme.ink-2;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component PageHead inherits VerticalLayout {
+    in property <string> eyebrow: "";
+    in property <string> title: "";
+    in property <string> lede: "";
+    in property <string> count: "";
+
+    vertical-stretch: 0;
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 24px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 4px;
+
+            Eyebrow {
+                caption: root.eyebrow;
+                slash: true;
+            }
+
+            Text {
+                text: root.title;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-display;
+                font-weight: 800;
+                color: Theme.ink;
+                letter-spacing: -0.2px;
+            }
+
+            if root.lede != "": Text {
+                text: root.lede;
+                font-family: Theme.font-text;
+                font-size: Theme.fs-small;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                max-width: 640px;
+                line-height-factor: 1.45;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            spacing: 7px;
+
+            if root.count != "": FieldText {
+                text: root.count;
+            }
+            @children
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.ink;
+    }
+}
+
+// 白底细框，前面一面黄色小旗。出错、注意、需要读的说明都用它。
+export component EfNotice inherits Rectangle {
+    in property <string> text: "";
+    in property <string> flag: "注意";
+
+    background: Theme.panel;
+    border-color: Theme.ink;
+    border-width: 1px;
+    min-height: 44px;
+
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        Rectangle {
+            width: 50px;
+            height: 22px;
+            background: Theme.signal;
+
+            Text {
+                text: root.flag;
+                color: Theme.on-signal;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-eyebrow;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        body := Text {
+            text: root.text;
+            font-family: Theme.font-text;
+            font-size: Theme.fs-small;
+            color: Theme.ink;
+            wrap: word-wrap;
+            line-height-factor: 1.45;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> text: "";
+
+    background: transparent;
+    border-color: Theme.rule;
+    border-width: 1px;
+    min-height: 84px;
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 16px;
+
+        Hatch {
+            width: 42px;
+            height: 42px;
+            opacity: 0.8;
+        }
+
+        Text {
+            text: root.text;
+            font-family: Theme.font-text;
+            font-size: Theme.fs-small;
+            color: Theme.ink-2;
+            wrap: word-wrap;
+            line-height-factor: 1.5;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// 页面滚动容器：鼠标滚轮、触控板、触屏拖动都能滚；
+// 右侧一条 3px 的 trace 色滚动条。
+export component PageScroll inherits Rectangle {
+    in property <length> content-pad: Theme.page-pad;
+    // 打开页面时先滚到这里；默认从顶部开始。
+    in property <length> initial-scroll-y: 0px;
+    background: transparent;
+
+    scroll := Flickable {
+        width: parent.width;
+        height: parent.height;
+        interactive: true;
+        mouse-drag-pan-enabled: false;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            x: 0;
+            width: scroll.width;
+            padding: root.content-pad;
+            spacing: 20px;
+            alignment: start;
+            @children
+        }
+    }
+
+    init => {
+        if (root.initial-scroll-y > 0px) {
+            scroll-to-timer.running = true;
+        }
+    }
+
+    scroll-to-timer := Timer {
+        interval: 32ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            scroll.content-y = -root.initial-scroll-y;
+        }
+    }
+
+    private property <length> max-scroll: Math.max(0px, scroll.content-height - scroll.height);
+    private property <length> thumb-height: Math.max(28px, scroll.height * scroll.height / Math.max(1px, scroll.content-height));
+    private property <length> thumb-y: root.max-scroll > 0px
+        ? (-scroll.content-y) / root.max-scroll * (scroll.height - root.thumb-height)
+        : 0px;
+
+    Rectangle {
+        x: parent.width - 7px;
+        y: root.thumb-y;
+        width: 3px;
+        height: root.thumb-height;
+        background: Theme.trace;
+        opacity: root.max-scroll > 0px ? 0.45 : 0;
+    }
+}

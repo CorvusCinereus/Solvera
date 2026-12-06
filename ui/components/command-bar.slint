@@ -1,0 +1,187 @@
+// 深色命令栏：品牌、当前角色、服务状态、设置与深浅切换。
+import { Theme } from "../theme.slint";
+import { AppConfigManager } from "../config.slint";
+import { CutCorner } from "../types.slint";
+import { SessionStore, ServerStore, SettingsStore } from "../store.slint";
+import { CutBox } from "surfaces.slint";
+import { CmdButton } from "controls.slint";
+import { FieldText } from "text.slint";
+
+export component CommandBar inherits Rectangle {
+    // 默认 60px；字体放到 32px 时整条命令栏一起长高。
+    height: max(60px, Theme.fs-heading + Theme.fs-mini + 22px);
+    background: Theme.cmd;
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.cmd-rule;
+    }
+
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: 20px;
+        padding-right: 16px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 10px;
+
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                background: transparent;
+
+                CutBox {
+                    fill: Theme.signal;
+                    cut: 6px;
+                    corner: CutCorner.br;
+                }
+
+                Text {
+                    text: "S";
+                    x: 0;
+                    y: -1px;
+                    width: parent.width - 4px;
+                    height: parent.height;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 800;
+                    color: Theme.on-signal;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 0;
+
+                Text {
+                    text: "SOLVERA";
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-heading;
+                    font-weight: 800;
+                    letter-spacing: 2.4px;
+                    color: Theme.cmd-text;
+                }
+
+                Text {
+                    text: "对话客户端";
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-mini;
+                    font-weight: 600;
+                    letter-spacing: 0.6px;
+                    color: Theme.cmd-muted;
+                }
+            }
+        }
+
+        Rectangle {
+            width: 1px;
+            height: 24px;
+            background: Theme.cmd-rule;
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+
+            Text {
+                horizontal-stretch: 0;
+                text: "角色";
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-field;
+                font-weight: 600;
+                letter-spacing: 0.8px;
+                color: Theme.cmd-muted;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 1px;
+                height: 12px;
+                background: Theme.cmd-rule;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: SessionStore.persona-name == "" ? "未选择角色" : SessionStore.persona-name;
+                font-family: Theme.font-ui;
+                font-size: Theme.fs-small;
+                font-weight: 700;
+                color: Theme.cmd-text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // 服务状态：真数据，来自当前连接。
+        Rectangle {
+            width: max(186px, Theme.fs-field * 8.8);
+            height: max(28px, Theme.fs-field + 12px);
+            background: transparent;
+            border-color: Theme.cmd-rule;
+            border-width: 1px;
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 7px;
+
+                Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    background: ServerStore.status == "已连接" ? Theme.signal : transparent;
+                    border-color: ServerStore.status == "已连接" ? Theme.signal : Theme.cmd-muted;
+                    border-width: 1px;
+                }
+
+                Text {
+                    text: ServerStore.status;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-field;
+                    font-weight: 600;
+                    color: ServerStore.status == "已连接" ? Theme.signal : Theme.cmd-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    width: 1px;
+                    height: 12px;
+                    background: Theme.cmd-rule;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: ServerStore.account == "" ? "未登录" : ServerStore.account;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.fs-mini;
+                    color: Theme.cmd-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        CmdButton {
+            text: "设置";
+            active: SettingsStore.visible;
+            clicked => {
+                SettingsStore.tab = 0;
+                SettingsStore.visible = true;
+            }
+        }
+
+        CmdButton {
+            text: Theme.dark ? "浅色" : "深色";
+            clicked => {
+                Theme.dark = !Theme.dark;
+                AppConfigManager.save-appearance(Theme.dark, Theme.reduced-motion);
+            }
+        }
+    }
+}
