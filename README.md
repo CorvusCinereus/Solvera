@@ -3,7 +3,7 @@
 Solvera 是一个用 [Slint](https://slint.dev) 编写的桌面客户端，连接独立的 Solvera Python Agent 服务端。
 它负责对话界面、会话管理与本地设置；模型、记忆、工具、图片和语音能力仍由服务端执行。
 
-界面采用“终末地”式的工业设计语言：纸面与墨色、单一酸性黄强调色、直角与切角按钮、真实编号和 1px 分隔线。
+界面采用终末地风格([endfield-ui-skill](https://github.com/hhikr/endfield-ui-skill))
 
 ![主界面](docs/screenshots/main.png)
 
