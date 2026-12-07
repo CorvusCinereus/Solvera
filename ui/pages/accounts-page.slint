@@ -1,0 +1,223 @@
+// 账号：列表、创建入口、一次性令牌与账号说明。
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { UserRow } from "../types.slint";
+import { EfPanel } from "../components/surfaces.slint";
+import { EfButton, EfTag } from "../components/controls.slint";
+import {
+    EfNotice,
+    EmptyState,
+    FieldText,
+    MonoText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+
+component AccountRow inherits Rectangle {
+    in property <UserRow> user: {
+        id: "",
+        name: "",
+        created: "",
+    };
+    in property <string> no: "";
+
+    height: 58px;
+    background: ta.has-hover ? Theme.paper : transparent;
+
+    Rectangle {
+        width: 4px;
+        height: parent.height;
+        background: Theme.trace;
+        opacity: ta.has-hover ? 1 : 0;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: default;
+    }
+
+    content := HorizontalLayout {
+        x: ta.has-hover ? 10px : 4px;
+        width: parent.width - self.x;
+        padding-right: 10px;
+        spacing: 12px;
+        animate x {
+            duration: Theme.row;
+            easing: Theme.snap;
+        }
+
+        FieldText {
+            width: 42px;
+            text: root.no;
+        }
+
+        Text {
+            width: 190px;
+            text: root.user.name;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        MonoText {
+            horizontal-stretch: 1;
+            text: root.user.id;
+            font-size: 10.5px;
+            color: Theme.ink-2;
+        }
+
+        FieldText {
+            width: 150px;
+            text: root.user.created;
+        }
+
+        HorizontalLayout {
+            width: 232px;
+            spacing: 6px;
+            alignment: end;
+
+            if AppState.account-token-user-id == root.user.id && AppState.account-token-value != "": EfTag {
+                text: "TOKEN";
+                active: true;
+                width: 54px;
+            }
+
+            EfButton {
+                text: "管理";
+                small: true;
+                clicked => {
+                    AppState.account-manage-id = root.user.id;
+                    AppState.account-manage-name = root.user.name;
+                    AppState.account-manage-created = root.user.created;
+                    AppState.account-manage-open = true;
+                }
+            }
+
+            EfButton {
+                text: "签发令牌";
+                small: true;
+                disabled: AppState.account-token-busy;
+                busy: AppState.account-token-busy;
+                clicked => { AppState.issue-token(root.user.id); }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.rule;
+        opacity: 0.75;
+    }
+}
+
+component TableHead inherits HorizontalLayout {
+    height: 34px;
+    padding-left: 4px;
+    padding-right: 10px;
+    spacing: 12px;
+
+    FieldText {
+        width: 42px;
+        text: "NO.";
+    }
+
+    FieldText {
+        width: 190px;
+        text: "NAME";
+    }
+
+    FieldText {
+        horizontal-stretch: 1;
+        text: "USER ID";
+    }
+
+    FieldText {
+        width: 150px;
+        text: "CREATED";
+    }
+
+    FieldText {
+        width: 232px;
+        text: "ACTIONS";
+        horizontal-alignment: right;
+    }
+}
+
+export component AccountsPage inherits PageScroll {
+    PageHead {
+        eyebrow: "ACCOUNTS";
+        title: "账号";
+        lede: "创建账号、查看账号信息，并在本次会话内复制令牌；数据库只保存令牌哈希。";
+        count: "\{AppState.users.length} 个账号";
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => { AppState.refresh-users(); }
+        }
+
+        EfButton {
+            surface: Theme.paper;
+            text: "创建账号";
+            small: true;
+            kind: primary;
+            clicked => {
+                AppState.account-form-name = "";
+                AppState.account-dialog-open = true;
+            }
+        }
+    }
+
+    EfPanel {
+        VerticalLayout {
+            spacing: 0;
+
+            HorizontalLayout {
+                padding-bottom: 12px;
+                spacing: 12px;
+
+                PairTitle {
+                    en: "USERS";
+                    zh: "账号";
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                FieldText {
+                    text: AppState.users-busy ? "正在读取…" : "数据来自 agent.sqlite3";
+                }
+            }
+
+            TableHead { }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.ink;
+            }
+
+            if AppState.users.length == 0: EmptyState {
+                text: "还没有账号。创建第一个账号后，服务器会返回一次令牌；令牌在本次会话内可复制，关闭应用后无法恢复。";
+            }
+
+            for user[idx] in AppState.users: AccountRow {
+                user: user;
+                no: "\{idx + 1}";
+            }
+        }
+    }
+
+    EfNotice {
+        text: "对同名账号再次执行创建，只会追加新令牌，不会重置它的角色与记忆。令牌在账号管理中以密码格式显示、可复制；撤销令牌请使用 solvera.py revoke-token。";
+        flag: "注意";
+    }
+}

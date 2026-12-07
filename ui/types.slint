@@ -1,29 +1,139 @@
-// 共享枚举与结构体。界面部件之间只通过这些类型传递状态。
+// 界面与 Rust 后端共享的数据结构和枚举。
+// Rust 侧对应生成的同名 struct；带连字符的字段名会转换为 snake_case。
 
 export enum CutCorner {
     none,
-    tr,
-    tl,
     br,
     bl,
+    tr,
+    tl,
 }
 
 export enum ButtonKind {
-    primary,
     secondary,
-    ghost,
+    primary,
     danger,
+    ghost,
 }
 
 export enum StatusKind {
-    idle,
     active,
+    idle,
+    off,
     done,
     busy,
-    off,
 }
 
 export struct SegOption {
     value: string,
     label: string,
+}
+
+export struct LogLine {
+    time: string,
+    scope: string,
+    level: string,
+    text: string,
+}
+
+export struct UserRow {
+    id: string,
+    name: string,
+    created: string,
+}
+
+export struct PersonaRow {
+    id: string,
+    user-id: string,
+    name: string,
+    revision: int,
+    updated: string,
+}
+
+export struct DeployStep {
+    key: string,
+    number: string,
+    title: string,
+    detail: string,
+    state: string,
+}
+
+export struct ModelRow {
+    key: string,
+    title: string,
+    en: string,
+    state: string,
+    destination: string,
+    detail: string,
+}
+
+export struct ImageStatus {
+    provider: string,
+    device: string,
+    dtype: string,
+    timeout: string,
+    model-path: string,
+    python: string,
+}
+
+export struct VoiceStatus {
+    provider: string,
+    asr-device: string,
+    tts-device: string,
+    reference-enabled: bool,
+    timeout: string,
+    python: string,
+}
+
+export struct ConfigRow {
+    label: string,
+    value: string,
+    alert: bool,
+}
+
+export struct Metric {
+    label: string,
+    en: string,
+    value: string,
+    unit: string,
+    alert: bool,
+}
+
+export struct PipeNode {
+    key: string,
+    number: string,
+    en: string,
+    zh: string,
+    state: string,
+    detail: string,
+}
+
+export struct Activity {
+    time: string,
+    tag: string,
+    text: string,
+}
+
+export struct DeployRequest {
+    install-memory: bool,
+    install-image: bool,
+    install-voice: bool,
+    model-provider: string,
+    llm-base-url: string,
+    llm-model: string,
+    llm-api-key: string,
+    account: string,
+    host: string,
+    port: string,
+    start-after: bool,
+}
+
+export struct ConfigForm {
+    model-provider: string,
+    llm-base-url: string,
+    llm-model: string,
+    llm-api-key: string,
+    server-host: string,
+    server-port: string,
+    data-dir: string,
 }

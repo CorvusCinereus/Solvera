@@ -1,5 +1,5 @@
 [package]
-name = "solvera"
+name = "solvera-server-tool"
 version = "0.1.0"
 authors = ["CorvusCinereus <kamenrider2024@163.com>", "C2059196529 <2059196529@qq.com>", "Vik0919 <3284468288@qq.com>"]
 edition = "2024"
@@ -8,19 +8,11 @@ license = "GPL-3.0-only"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-arboard = { version = "3.7.0", default-features = false }
-base64 = "0.23.1"
-dirs = "6.0.0"
-futures-util = "0.3.34"
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif"] }
-reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
-rfd = "0.17.2"
-rodio = { version = "0.23.0", default-features = false, features = ["playback", "wav"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-slint = { version = "1.19.0", features = ["image-default-formats"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "sync"] }
+slint = "1.19.0"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+libc = "0.2"
+socket2 = "0.6"
 
 [build-dependencies]
 slint-build = "1.19.0"

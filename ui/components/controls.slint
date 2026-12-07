@@ -133,7 +133,7 @@ export component EfButton inherits Rectangle {
         label := Text {
             text: root.text;
             font-family: Theme.font-ui;
-            font-size: root.small ? Theme.fs-field : Theme.fs-small;
+            font-size: root.small ? 11px : 13px;
             font-weight: 700;
             color: root.hot ? root.hover-text : root.resting-text;
             vertical-alignment: center;
@@ -146,7 +146,7 @@ export component EfButton inherits Rectangle {
         if root.sub != "": Text {
             text: root.sub;
             font-family: Theme.font-ui;
-            font-size: root.small ? Theme.fs-mini : Theme.fs-field;
+            font-size: root.small ? 9px : 10px;
             font-weight: 500;
             color: root.hot ? root.hover-text : Theme.ink-2;
             vertical-alignment: center;
@@ -204,8 +204,7 @@ export component CmdButton inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    // 字号跟随设置放大时，命令栏按钮也要一起长高，否则文字会顶到切角。
-    height: max(28px, Theme.fs-field + 12px);
+    height: 28px;
     width: content.preferred-width;
     preferred-width: content.preferred-width;
     background: transparent;
@@ -226,7 +225,7 @@ export component CmdButton inherits Rectangle {
         label := Text {
             text: root.text;
             font-family: Theme.font-ui;
-            font-size: Theme.fs-field;
+            font-size: 10px;
             font-weight: 600;
             letter-spacing: 0.5px;
             color: root.active || ta.has-hover ? Theme.on-signal : Theme.cmd-text;
@@ -303,7 +302,7 @@ export component EfSegmented inherits Rectangle {
             Text {
                 text: option.label;
                 font-family: Theme.font-ui;
-                font-size: Theme.fs-small;
+                font-size: 12px;
                 font-weight: root.value == option.value ? 700 : 500;
                 color: root.value == option.value ? Theme.panel : Theme.ink;
                 horizontal-alignment: center;
@@ -367,12 +366,11 @@ export component EfSwitch inherits Rectangle {
     in property <bool> disabled: false;
     callback toggled(bool);
 
-    min-height: root.note == "" ? 32px : 46px;
+    height: root.note == "" ? 32px : 46px;
     background: transparent;
     opacity: root.disabled ? 0.45 : 1;
 
     HorizontalLayout {
-        cross-axis-alignment: center;
         spacing: 16px;
 
         VerticalLayout {
@@ -383,7 +381,7 @@ export component EfSwitch inherits Rectangle {
             Text {
                 text: root.label;
                 font-family: Theme.font-ui;
-                font-size: Theme.fs-small;
+                font-size: 13px;
                 font-weight: 600;
                 color: Theme.ink;
             }
@@ -391,7 +389,7 @@ export component EfSwitch inherits Rectangle {
             if root.note != "": Text {
                 text: root.note;
                 font-family: Theme.font-text;
-                font-size: Theme.fs-field;
+                font-size: 11px;
                 color: Theme.ink-2;
                 wrap: word-wrap;
                 line-height-factor: 1.4;
@@ -475,7 +473,6 @@ export component EfTextField inherits VerticalLayout {
     in property <bool> multiline: false;
     in property <bool> disabled: false;
     in property <bool> browsable: false;
-    in property <length> field-height: 132px;
     in property <string> browse-label: "浏览";
     in-out property <string> text: "";
     callback browse-clicked();
@@ -488,14 +485,14 @@ export component EfTextField inherits VerticalLayout {
     if root.label != "": Text {
         text: root.label;
         font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
+        font-size: 10.5px;
         font-weight: 600;
         letter-spacing: 0.8px;
         color: Theme.ink-2;
     }
 
     Rectangle {
-        height: root.multiline ? root.field-height : 42px;
+        height: root.multiline ? 132px : 42px;
         background: Theme.panel;
         border-color: input.has-focus ? Theme.trace : Theme.rule;
         border-width: input.has-focus ? 2px : 1px;
@@ -512,7 +509,7 @@ export component EfTextField inherits VerticalLayout {
             input-type: root.password ? InputType.password : InputType.text;
             color: Theme.ink;
             font-family: Theme.font-ui;
-            font-size: Theme.fs-small;
+            font-size: 13px;
             vertical-alignment: root.multiline ? top : center;
             selection-background-color: Theme.signal;
             selection-foreground-color: Theme.on-signal;
@@ -529,11 +526,10 @@ export component EfTextField inherits VerticalLayout {
             height: parent.height;
             text: root.placeholder;
             font-family: Theme.font-text;
-            font-size: Theme.fs-small;
+            font-size: 12px;
             color: Theme.ink-2;
             vertical-alignment: root.multiline ? top : center;
-            wrap: root.multiline ? word-wrap : no-wrap;
-            overflow: elide;
+            wrap: word-wrap;
             opacity: 0.75;
         }
 
@@ -556,7 +552,7 @@ export component EfTextField inherits VerticalLayout {
                 width: parent.width - 8px;
                 height: parent.height;
                 font-family: Theme.font-ui;
-                font-size: Theme.fs-field;
+                font-size: 10px;
                 font-weight: 600;
                 color: Theme.ink;
                 horizontal-alignment: center;
@@ -573,7 +569,7 @@ export component EfTextField inherits VerticalLayout {
     if root.hint != "" && root.error == "": Text {
         text: root.hint;
         font-family: Theme.font-text;
-        font-size: Theme.fs-field;
+        font-size: 11px;
         color: Theme.ink-2;
         wrap: word-wrap;
         line-height-factor: 1.4;
@@ -590,7 +586,7 @@ export component EfTextField inherits VerticalLayout {
         Text {
             text: root.error;
             font-family: Theme.font-text;
-            font-size: Theme.fs-field;
+            font-size: 11px;
             color: Theme.ink;
             wrap: word-wrap;
             line-height-factor: 1.4;
@@ -604,7 +600,7 @@ export component EfTag inherits Rectangle {
     in property <bool> clickable: false;
     callback clicked();
 
-    height: max(22px, Theme.fs-field + 10px);
+    height: 22px;
     preferred-width: Math.max(30px, label.preferred-width + 14px + (root.clickable ? Theme.cut : 0px));
     max-width: root.preferred-width;
     background: transparent;
@@ -622,7 +618,7 @@ export component EfTag inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
+        font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.7px;
         color: root.active ? Theme.on-signal : Theme.tag-fg;
@@ -640,7 +636,7 @@ export component EfState inherits Rectangle {
     in property <string> text: "";
     in property <StatusKind> kind: StatusKind.idle;
 
-    height: max(22px, Theme.fs-field + 10px);
+    height: 22px;
     preferred-width: label.preferred-width + 16px;
     max-width: root.preferred-width;
     background: transparent;
@@ -702,7 +698,7 @@ export component EfState inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
+        font-size: 10px;
         font-weight: 600;
         letter-spacing: 0.4px;
         color: root.kind == StatusKind.active ? Theme.on-signal
@@ -712,289 +708,5 @@ export component EfState inherits Rectangle {
             : Theme.ink;
         horizontal-alignment: center;
         vertical-alignment: center;
-    }
-}
-
-// 选项行：当前项墨底反白，其余白底细线。用于固定的少量选项（音色等）。
-export component EfChoice inherits VerticalLayout {
-    in property <string> label: "";
-    in property <[string]> options: [];
-    in-out property <int> index: 0;
-    in property <bool> disabled: false;
-    callback changed(int);
-
-    vertical-stretch: 0;
-    spacing: 6px;
-    opacity: root.disabled ? 0.45 : 1;
-
-    if root.label != "": Text {
-        text: root.label;
-        font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
-        font-weight: 600;
-        letter-spacing: 0.8px;
-        color: Theme.ink-2;
-    }
-
-    HorizontalLayout {
-        spacing: 4px;
-
-        for option[i] in root.options: Rectangle {
-            height: 36px;
-            horizontal-stretch: 1;
-            background: root.index == i ? Theme.ink : Theme.panel;
-            border-color: Theme.ink;
-            border-width: 1px;
-
-            Text {
-                text: option;
-                width: parent.width;
-                height: parent.height;
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-field;
-                font-weight: root.index == i ? 700 : 500;
-                color: root.index == i ? Theme.panel : Theme.ink;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            ta := TouchArea {
-                enabled: !root.disabled;
-                mouse-cursor: pointer;
-                clicked => {
-                    root.index = i;
-                    root.changed(i);
-                }
-            }
-
-            Rectangle {
-                x: 2px;
-                y: 2px;
-                width: parent.width - 4px;
-                height: parent.height - 4px;
-                background: transparent;
-                border-color: root.index == i ? Theme.panel : Theme.ink;
-                border-width: 2px;
-                visible: ta.has-hover && root.index != i;
-            }
-        }
-    }
-}
-
-// 数值步进器：左右为可点击的切角块，中间是宽体数字。
-export component EfStepper inherits VerticalLayout {
-    in property <string> label: "";
-    in property <string> unit: "";
-    in-out property <int> value: 0;
-    in property <int> minimum: 0;
-    in property <int> maximum: 100;
-    in property <int> step: 1;
-    in property <bool> disabled: false;
-
-    vertical-stretch: 0;
-    spacing: 6px;
-    opacity: root.disabled ? 0.45 : 1;
-
-    if root.label != "": Text {
-        text: root.label;
-        font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
-        font-weight: 600;
-        letter-spacing: 0.8px;
-        color: Theme.ink-2;
-    }
-
-    Rectangle {
-        height: 42px;
-        background: Theme.panel;
-        border-color: Theme.rule;
-        border-width: 1px;
-
-        HorizontalLayout {
-            spacing: 0;
-
-            minus := Rectangle {
-                width: 44px;
-                background: minus-touch.has-hover ? Theme.signal : Theme.chip;
-
-                Text {
-                    text: "−";
-                    width: parent.width;
-                    height: parent.height;
-                    font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
-                    font-weight: 700;
-                    color: Theme.on-signal;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                minus-touch := TouchArea {
-                    enabled: !root.disabled;
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.value = Math.max(root.minimum, root.value - root.step);
-                    }
-                }
-            }
-
-            Rectangle {
-                width: 1px;
-                height: parent.height - 12px;
-                y: 6px;
-                background: Theme.rule;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: root.unit == "" ? "\{root.value}" : "\{root.value} \{root.unit}";
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-heading;
-                font-weight: 700;
-                letter-spacing: 0.6px;
-                color: Theme.ink;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            Rectangle {
-                width: 1px;
-                height: parent.height - 12px;
-                y: 6px;
-                background: Theme.rule;
-            }
-
-            plus := Rectangle {
-                width: 44px;
-                background: plus-touch.has-hover ? Theme.signal : Theme.chip;
-
-                Text {
-                    text: "+";
-                    width: parent.width;
-                    height: parent.height;
-                    font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
-                    font-weight: 700;
-                    color: Theme.on-signal;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                plus-touch := TouchArea {
-                    enabled: !root.disabled;
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.value = Math.min(root.maximum, root.value + root.step);
-                    }
-                }
-            }
-        }
-    }
-}
-
-// 像素步进器：字体大小这类以 length 保存的数值。
-export component EfSizeStepper inherits VerticalLayout {
-    in property <string> label: "";
-    in-out property <length> value: 16px;
-    in property <length> minimum: 12px;
-    in property <length> maximum: 32px;
-    in property <length> step: 1px;
-
-    vertical-stretch: 0;
-    spacing: 6px;
-
-    if root.label != "": Text {
-        text: root.label;
-        font-family: Theme.font-ui;
-        font-size: Theme.fs-field;
-        font-weight: 600;
-        letter-spacing: 0.8px;
-        color: Theme.ink-2;
-    }
-
-    Rectangle {
-        height: 42px;
-        background: Theme.panel;
-        border-color: Theme.rule;
-        border-width: 1px;
-
-        HorizontalLayout {
-            spacing: 0;
-
-            Rectangle {
-                width: 44px;
-                background: minus-touch.has-hover ? Theme.signal : Theme.chip;
-
-                Text {
-                    text: "−";
-                    width: parent.width;
-                    height: parent.height;
-                    font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
-                    font-weight: 700;
-                    color: Theme.on-signal;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                minus-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.value = clamp(root.value - root.step, root.minimum, root.maximum);
-                    }
-                }
-            }
-
-            Rectangle {
-                width: 1px;
-                height: parent.height - 12px;
-                y: 6px;
-                background: Theme.rule;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: "\{Math.round(root.value / 1px)} PX";
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-heading;
-                font-weight: 700;
-                letter-spacing: 0.6px;
-                color: Theme.ink;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            Rectangle {
-                width: 1px;
-                height: parent.height - 12px;
-                y: 6px;
-                background: Theme.rule;
-            }
-
-            Rectangle {
-                width: 44px;
-                background: plus-touch.has-hover ? Theme.signal : Theme.chip;
-
-                Text {
-                    text: "+";
-                    width: parent.width;
-                    height: parent.height;
-                    font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
-                    font-weight: 700;
-                    color: Theme.on-signal;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                plus-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.value = clamp(root.value + root.step, root.minimum, root.maximum);
-                    }
-                }
-            }
-        }
     }
 }

@@ -1,0 +1,334 @@
+// 角色：左侧账号、右侧角色列表；创建角色使用一次性表单。
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { CutCorner, PersonaRow, UserRow } from "../types.slint";
+import { CutBox, EfPanel } from "../components/surfaces.slint";
+import { EfButton } from "../components/controls.slint";
+import {
+    EmptyState,
+    FieldText,
+    MonoText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+
+component AccountChip inherits Rectangle {
+    in property <UserRow> user: {
+        id: "",
+        name: "",
+        created: "",
+    };
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 48px;
+    background: transparent;
+
+    CutBox {
+        fill: root.selected ? Theme.signal : (ta.has-hover ? Theme.chip : transparent);
+        outline: root.selected || ta.has-hover ? transparent : Theme.rule;
+        cut: 6px;
+        corner: CutCorner.br;
+    }
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        alignment: center;
+        spacing: 1px;
+
+        Text {
+            text: root.user.name;
+            font-family: Theme.font-ui;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: root.selected ? Theme.on-signal : Theme.ink;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.user.id;
+            font-family: Theme.font-mono;
+            font-size: 9.5px;
+            color: root.selected ? Theme.on-signal : Theme.ink-2;
+            opacity: root.selected ? 0.72 : 1;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            chip-focus.focus();
+            root.clicked();
+        }
+    }
+
+    chip-focus := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.user.name;
+        accessible-checked: root.selected;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        background: transparent;
+        border-color: root.selected ? Theme.on-signal : Theme.trace;
+        border-width: 2px;
+        visible: chip-focus.has-focus;
+    }
+}
+
+component PersonaLine inherits VerticalLayout {
+    in property <PersonaRow> persona: {
+        id: "",
+        user-id: "",
+        name: "",
+        revision: 1,
+        updated: "",
+    };
+    in property <string> no: "";
+
+    spacing: 0;
+
+    HorizontalLayout {
+        height: 56px;
+        padding-left: 4px;
+        padding-right: 8px;
+        spacing: 12px;
+
+        FieldText {
+            width: 42px;
+            text: root.no;
+        }
+
+        Text {
+            width: 180px;
+            text: root.persona.name;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        FieldText {
+            width: 68px;
+            text: "REV \{root.persona.revision}";
+        }
+
+        MonoText {
+            horizontal-stretch: 1;
+            text: root.persona.id;
+        }
+
+        FieldText {
+            width: 140px;
+            text: root.persona.updated;
+        }
+
+        HorizontalLayout {
+            width: 96px;
+            alignment: end;
+
+            EfButton {
+                text: "复制 ID";
+                small: true;
+                clicked => { AppState.copy-text(root.persona.id); }
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.rule;
+        opacity: 0.75;
+    }
+}
+
+export component PersonasPage inherits PageScroll {
+    PageHead {
+        eyebrow: "PERSONAS";
+        title: "角色";
+        lede: "角色直接写入同一个 SQLite；创建后刷新网页或客户端即可使用。";
+        count: AppState.selected-user-name == "" ? "" : AppState.selected-user-name + " │ \{AppState.personas.length} 个角色";
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => {
+                if (AppState.selected-user-id != "") {
+                    AppState.refresh-personas(AppState.selected-user-id);
+                } else {
+                    AppState.refresh-users();
+                }
+            }
+        }
+
+        EfButton {
+            surface: Theme.paper;
+            text: "创建角色";
+            small: true;
+            kind: primary;
+            disabled: AppState.selected-user-id == "";
+            clicked => {
+                AppState.persona-form-account-id = AppState.selected-user-id;
+                AppState.persona-form-account-name = AppState.selected-user-name;
+                AppState.persona-form-name = "";
+                AppState.persona-form-core = "";
+                AppState.persona-form-error = "";
+                AppState.persona-dialog-open = true;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 300px;
+
+            VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "ACCOUNTS";
+                        zh: "账号";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    FieldText {
+                        text: "\{AppState.users.length}";
+                    }
+                }
+
+                if AppState.users.length == 0: EmptyState {
+                    text: "还没有账号。先在账号页创建账号，才能为它添加角色。";
+                }
+
+                for user in AppState.users: AccountChip {
+                    user: user;
+                    selected: AppState.selected-user-id == user.id;
+                    clicked => { AppState.select-account(user.id); }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+
+        EfPanel {
+            horizontal-stretch: 1;
+
+            VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    padding-bottom: 8px;
+                    spacing: 12px;
+
+                    PairTitle {
+                        en: "PERSONAS";
+                        zh: "角色";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    FieldText {
+                        text: AppState.selected-user-name == "" ? "未选择账号" : AppState.selected-user-name;
+                    }
+                }
+
+                if AppState.selected-user-id == "": EmptyState {
+                    text: "先在左侧选择账号。角色按账号隔离，每个角色有自己的设定和版本号。";
+                }
+
+                if AppState.selected-user-id != "" && AppState.personas.length == 0: EmptyState {
+                    text: "这个账号还没有角色。创建后，新会话语可以选择这个角色作为人格。";
+                }
+
+                if AppState.personas.length > 0: HorizontalLayout {
+                    height: 30px;
+                    padding-left: 4px;
+                    padding-right: 8px;
+                    spacing: 12px;
+
+                    FieldText {
+                        width: 42px;
+                        text: "NO.";
+                    }
+
+                    FieldText {
+                        width: 180px;
+                        text: "NAME";
+                    }
+
+                    FieldText {
+                        width: 68px;
+                        text: "REV";
+                    }
+
+                    FieldText {
+                        horizontal-stretch: 1;
+                        text: "PERSONA ID";
+                    }
+
+                    FieldText {
+                        width: 140px;
+                        text: "UPDATED";
+                    }
+
+                    FieldText {
+                        width: 96px;
+                        text: "ACTION";
+                        horizontal-alignment: right;
+                    }
+                }
+
+                if AppState.personas.length > 0: Rectangle {
+                    height: 1px;
+                    background: Theme.ink;
+                }
+
+                for persona[idx] in AppState.personas: PersonaLine {
+                    persona: persona;
+                    no: "\{idx + 1}";
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+}

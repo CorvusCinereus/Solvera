@@ -1,0 +1,675 @@
+// 总览：服务状态、部署管线、快捷入口、最近记录和运行读数。
+import { Theme } from "../theme.slint";
+import { CutCorner, StatusKind } from "../types.slint";
+import { AppState } from "../state.slint";
+import { CutBox, EfPanel } from "../components/surfaces.slint";
+import { EfButton, EfState, EfTag } from "../components/controls.slint";
+import {
+    EfNotice,
+    EmptyState,
+    Eyebrow,
+    FieldText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+import { PipelineNode } from "../components/data.slint";
+
+component DeckField inherits VerticalLayout {
+    in property <string> en: "";
+    in property <string> value: "";
+
+    horizontal-stretch: 1;
+    spacing: 2px;
+
+    Eyebrow {
+        caption: root.en;
+    }
+
+    Text {
+        text: root.value == "" ? "—" : root.value;
+        font-family: Theme.font-ui;
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.ink;
+        overflow: elide;
+    }
+}
+
+component QuickRow inherits Rectangle {
+    in property <string> no: "";
+    in property <string> en: "";
+    in property <string> zh: "";
+    in property <string> note: "";
+    callback clicked();
+
+    height: 48px;
+    background: transparent;
+
+    CutBox {
+        fill: ta.has-hover ? Theme.chip : transparent;
+        outline: ta.has-hover ? transparent : Theme.rule;
+        cut: 6px;
+        corner: CutCorner.br;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+
+        Text {
+            width: 22px;
+            text: root.no;
+            font-family: Theme.font-ui;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            color: Theme.ink-2;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 0;
+
+            Text {
+                text: root.en;
+                font-family: Theme.font-ui;
+                font-size: 7.5px;
+                font-weight: 600;
+                letter-spacing: 1.1px;
+                color: Theme.ink-2;
+            }
+
+            Text {
+                text: root.zh;
+                font-family: Theme.font-ui;
+                font-size: 12px;
+                font-weight: 700;
+                color: Theme.ink;
+            }
+        }
+
+        FieldText {
+            text: root.note;
+            horizontal-alignment: right;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            quick-focus.focus();
+            root.clicked();
+        }
+    }
+
+    quick-focus := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.zh;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        background: transparent;
+        border-color: Theme.trace;
+        border-width: 2px;
+        visible: quick-focus.has-focus;
+    }
+}
+
+component Readout inherits VerticalLayout {
+    in property <string> value: "";
+    in property <string> unit: "";
+    in property <string> en: "";
+    in property <string> label: "";
+    in property <bool> alert: false;
+
+    horizontal-stretch: 1;
+    spacing: 2px;
+
+    Rectangle {
+        height: 42px;
+        background: root.alert ? Theme.signal : transparent;
+        border-width: 0px;
+        horizontal-stretch: 1;
+
+        HorizontalLayout {
+            padding-left: root.alert ? 7px : 0px;
+            padding-right: root.alert ? 7px : 0px;
+            spacing: 4px;
+
+            value-text := Text {
+                text: root.value == "" ? "—" : root.value;
+                font-family: Theme.font-ui;
+                font-size: 32px;
+                font-weight: 800;
+                color: Theme.ink;
+                vertical-alignment: center;
+            }
+
+            if root.unit != "": VerticalLayout {
+                alignment: end;
+                padding-bottom: 7px;
+
+                Text {
+                    text: root.unit;
+                    font-family: Theme.font-ui;
+                    font-size: 10px;
+                    color: Theme.ink-2;
+                }
+            }
+        }
+    }
+
+    Eyebrow {
+        caption: root.en;
+    }
+
+    Text {
+        text: root.label;
+        font-family: Theme.font-text;
+        font-size: 10.5px;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        max-lines: 2;
+    }
+}
+
+component ActivityLine inherits HorizontalLayout {
+    in property <string> time: "";
+    in property <string> tag: "";
+    in property <string> text: "";
+
+    padding-top: 9px;
+    padding-bottom: 9px;
+    spacing: 10px;
+
+    FieldText {
+        width: 58px;
+        text: root.time;
+    }
+
+    EfTag {
+        text: root.tag;
+        active: root.tag == "WARN" || root.tag == "ERR";
+    }
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.text;
+        font-family: Theme.font-text;
+        font-size: 11.5px;
+        color: Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component OverviewPage inherits PageScroll {
+    PageHead {
+        eyebrow: "OVERVIEW";
+        title: "总览";
+        lede: "服务状态、部署管线与最近的维护记录。";
+        count: AppState.server-version == "" ? "" : AppState.server-version;
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => { AppState.refresh-all(); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 58%;
+
+            VerticalLayout {
+                spacing: 16px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    PairTitle {
+                        en: "SYSTEM";
+                        zh: "服务状态";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfState {
+                        text: AppState.server-running ? "运行中" : (AppState.deployed ? "已部署 │ 未运行" : "未部署");
+                        kind: AppState.server-running ? StatusKind.active : (AppState.deployed ? StatusKind.idle : StatusKind.off);
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 14px;
+
+                    Rectangle {
+                        width: 6px;
+                        height: 54px;
+                        background: AppState.server-running ? Theme.signal : transparent;
+                        border-color: AppState.server-running ? Theme.signal : Theme.rule;
+                        border-width: AppState.server-running ? 0px : 1px;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 0;
+
+                        Text {
+                            text: AppState.server-running ? "ONLINE" : "OFFLINE";
+                            font-family: Theme.font-ui;
+                            font-size: 62px;
+                            font-weight: 800;
+                            letter-spacing: 2px;
+                            color: Theme.ink;
+                        }
+
+                        Text {
+                            text: AppState.server-running
+                                ? (AppState.server-endpoint == "" ? "服务正在运行" : AppState.server-endpoint + "  │  健康状态 " + AppState.server-health)
+                                : (AppState.deployed ? "服务尚未启动。检查端口和数据目录后启动。" : "还没有可运行的服务器。先完成部署。");
+                            font-family: Theme.font-text;
+                            font-size: 11.5px;
+                            color: Theme.ink-2;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 0;
+
+                        Text {
+                            text: AppState.server-port == "" ? "----" : AppState.server-port;
+                            font-family: Theme.font-ui;
+                            font-size: 92px;
+                            font-weight: 800;
+                            letter-spacing: 2px;
+                            color: transparent;
+                            stroke: Theme.ink;
+                            stroke-width: 1.5px;
+                            opacity: 0.16;
+                            horizontal-alignment: right;
+                        }
+
+                        Eyebrow {
+                            caption: "PORT";
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                HorizontalLayout {
+                    spacing: 18px;
+
+                    DeckField {
+                        en: "VERSION";
+                        value: AppState.server-version == "" ? AppState.deploy-version : AppState.server-version;
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 34px;
+                        background: Theme.rule;
+                    }
+
+                    DeckField {
+                        en: "UPTIME";
+                        value: AppState.server-uptime;
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 34px;
+                        background: Theme.rule;
+                    }
+
+                    DeckField {
+                        en: "MODEL";
+                        value: AppState.model-provider;
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 34px;
+                        background: Theme.rule;
+                    }
+
+                    DeckField {
+                        en: "DATA";
+                        value: AppState.data-dir;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    if AppState.server-running: EfButton {
+                        text: "打开测试台";
+                        kind: primary;
+                        clicked => { AppState.server-open(); }
+                    }
+                    if !AppState.server-running: EfButton {
+                        text: "启动服务";
+                        kind: primary;
+                        disabled: !AppState.deployed || AppState.server-busy;
+                        busy: AppState.server-busy;
+                        clicked => { AppState.server-start(AppState.server-host, AppState.server-port, ""); }
+                    }
+                    if AppState.server-running: EfButton {
+                        text: "停止服务";
+                        disabled: AppState.server-busy;
+                        clicked => { AppState.stop-confirm-open = true; }
+                    }
+                    if !AppState.server-running: EfButton {
+                        text: "进入部署";
+                        clicked => { AppState.page = 1; }
+                    }
+                    EfButton {
+                        text: "数据目录";
+                        disabled: !AppState.deployed;
+                        clicked => { AppState.open-data-dir(); }
+                    }
+                }
+
+                if !AppState.deployed: EfNotice {
+                    text: "还没有完成部署。先在部署页用 uv 创建 .venv、安装依赖并写入 .env。";
+                    flag: "下一步";
+                }
+            }
+        }
+
+        EfPanel {
+            width: 40%;
+
+            VerticalLayout {
+                spacing: 10px;
+
+                PairTitle {
+                    en: "QUICK ACTIONS";
+                    zh: "快捷操作";
+                }
+
+                QuickRow {
+                    no: "01";
+                    en: "NEW ACCOUNT";
+                    zh: "创建账号";
+                    note: "TOKEN";
+                    clicked => {
+                        AppState.page = 2;
+                        AppState.account-form-name = "";
+                        AppState.account-dialog-open = true;
+                    }
+                }
+
+                QuickRow {
+                    no: "02";
+                    en: "NEW PERSONA";
+                    zh: "创建角色";
+                    note: "CORE";
+                    clicked => {
+                        AppState.page = 3;
+                        if (AppState.selected-user-id != "") {
+                            AppState.persona-form-account-id = AppState.selected-user-id;
+                            AppState.persona-form-account-name = AppState.selected-user-name;
+                            AppState.persona-form-name = "";
+                            AppState.persona-form-core = "";
+                            AppState.persona-form-error = "";
+                            AppState.persona-dialog-open = true;
+                        }
+                    }
+                }
+
+                QuickRow {
+                    no: "03";
+                    en: "DEPLOY";
+                    zh: "部署服务器";
+                    note: "SETUP";
+                    clicked => { AppState.page = 1; }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                Text {
+                    text: "写操作会直接修改服务器数据或部署目录里的 .env。";
+                    font-family: Theme.font-text;
+                    font-size: 10.5px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+
+    EfPanel {
+        VerticalLayout {
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                PairTitle {
+                    en: "PIPELINE";
+                    zh: "部署管线";
+                }
+
+                FieldText {
+                    text: "\{AppState.pipeline.length} 个节点";
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                EfButton {
+                    text: "进入部署";
+                    small: true;
+                    clicked => { AppState.page = 1; }
+                }
+            }
+
+            if AppState.pipeline.length == 0: EmptyState {
+                text: "还没有部署记录。进入部署页完成运行环境与 .env 的准备后，这里会显示每个工位的真实状态。";
+            }
+
+            if AppState.pipeline.length > 0: HorizontalLayout {
+                alignment: stretch;
+                spacing: 16px;
+
+                for node[idx] in AppState.pipeline: PipelineNode {
+                    width: (parent.width - 16px * (AppState.pipeline.length - 1)) / AppState.pipeline.length;
+                    vertical-stretch: 0;
+                    node: node;
+                    last: idx == AppState.pipeline.length - 1;
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 60%;
+
+            VerticalLayout {
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    PairTitle {
+                        en: "RECENT";
+                        zh: "最近记录";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfButton {
+                        text: "运行日志";
+                        small: true;
+                        clicked => { AppState.log-drawer-open = true; }
+                    }
+                }
+
+                if AppState.activities.length == 0: EmptyState {
+                    text: "还没有操作记录。部署、创建账号或启动服务后，这里会按时间列出最近的事件。";
+                }
+
+                for line in AppState.activities: VerticalLayout {
+                    spacing: 0;
+
+                    ActivityLine {
+                        time: line.time;
+                        tag: line.tag;
+                        text: line.text;
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.rule;
+                        opacity: 0.7;
+                    }
+                }
+            }
+        }
+
+        EfPanel {
+            width: 38%;
+
+            VerticalLayout {
+                spacing: 12px;
+
+                PairTitle {
+                    en: "READOUTS";
+                    zh: "运行读数";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: stretch;
+
+                    for metric in AppState.metrics: Readout {
+                        value: metric.value;
+                        unit: metric.unit;
+                        en: metric.en;
+                        label: metric.label;
+                        alert: metric.alert;
+                    }
+                }
+
+                if AppState.metrics.length == 0: Text {
+                    text: "尚未读取运行读数。刷新后显示账号、角色与模型状态。";
+                    font-family: Theme.font-text;
+                    font-size: 11px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    FieldText {
+                        text: "数据目录";
+                        horizontal-stretch: 0;
+                    }
+
+                    FieldText {
+                        text: AppState.data-dir == "" ? "—" : AppState.data-dir;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    FieldText {
+                        text: "模型接口";
+                    }
+
+                    FieldText {
+                        text: AppState.model-provider == "" ? "—" : AppState.model-provider;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    FieldText {
+                        text: "图像";
+                    }
+
+                    FieldText {
+                        text: AppState.image.provider;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    FieldText {
+                        text: "语音";
+                    }
+
+                    FieldText {
+                        text: AppState.voice.provider;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+    }
+}

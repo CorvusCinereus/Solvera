@@ -1,0 +1,316 @@
+// 图像生成：FLUX / MOCK / 关闭，设备与精度，权重下载与只读状态。
+import { Theme } from "../theme.slint";
+import { StatusKind } from "../types.slint";
+import { AppState } from "../state.slint";
+import { EfPanel } from "../components/surfaces.slint";
+import { EfButton, EfSegmented, EfState } from "../components/controls.slint";
+import {
+    EfNotice,
+    FieldText,
+    MonoText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+import { LogConsole } from "../components/data.slint";
+
+component InfoRow inherits HorizontalLayout {
+    in property <string> label: "";
+    in property <string> value: "";
+
+    height: 30px;
+    spacing: 10px;
+
+    FieldText {
+        text: root.label;
+    }
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.value == "" ? "—" : root.value;
+        font-family: Theme.font-ui;
+        font-size: 11px;
+        color: Theme.ink;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component ImagePage inherits PageScroll {
+    PageHead {
+        eyebrow: "IMAGE";
+        title: "图像生成";
+        lede: "本地 FLUX.2-klein-4B 或明确标记的模拟 PNG；每次生成都归属到账号。";
+        count: AppState.image.provider == "disabled"
+            ? "已关闭"
+            : AppState.image.provider + " │ " + AppState.image.device + " │ " + AppState.image.dtype;
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => { AppState.image-refresh(); }
+        }
+    }
+
+    if AppState.image.provider == "disabled": EfNotice {
+        text: "图像生成当前关闭。选择 FLUX 或 MOCK 并应用后，需要重启服务器才会生效。";
+        flag: "已关闭";
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 62%;
+
+            VerticalLayout {
+                spacing: 16px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "CONFIGURATION";
+                        zh: "运行配置";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfState {
+                        text: AppState.image.provider == "flux" ? "FLUX"
+                            : AppState.image.provider == "mock" ? "MOCK"
+                            : "已关闭";
+                        kind: AppState.image.provider == "flux" ? StatusKind.done
+                            : AppState.image.provider == "mock" ? StatusKind.active
+                            : StatusKind.off;
+                    }
+                }
+
+                EfSegmented {
+                    options: [
+                        { value: "flux", label: "FLUX 真实" },
+                        { value: "mock", label: "MOCK 模拟" },
+                        { value: "disabled", label: "关闭" },
+                    ];
+                    value <=> AppState.image-form-provider;
+                }
+
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: stretch;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        FieldText {
+                            text: "DEVICE / 设备";
+                        }
+
+                        EfSegmented {
+                            options: [
+                                { value: "cpu", label: "CPU" },
+                                { value: "cuda", label: "CUDA" },
+                            ];
+                            value <=> AppState.image-form-device;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        FieldText {
+                            text: "DTYPE / 精度";
+                        }
+
+                        EfSegmented {
+                            options: [
+                                { value: "bf16", label: "BF16" },
+                                { value: "fp16", label: "FP16" },
+                                { value: "fp32", label: "FP32" },
+                            ];
+                            value <=> AppState.image-form-dtype;
+                        }
+                    }
+                }
+
+                if AppState.image-form-provider == "flux" && AppState.image-form-device == "cpu" && AppState.image-form-dtype == "fp16": EfNotice {
+                    text: "纯 CPU FLUX 不支持 FP16；请选择 BF16 或 FP32。";
+                    flag: "注意";
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "READOUT";
+                    zh: "当前配置";
+                }
+
+                InfoRow {
+                    label: "超时";
+                    value: AppState.image.timeout + (AppState.image.timeout == "" ? "" : " 秒");
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "模型路径";
+                    value: AppState.image.model-path;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "Python";
+                    value: AppState.image.python;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    EfButton {
+                        text: "应用配置";
+                        kind: primary;
+                        busy: AppState.image-busy;
+                        disabled: AppState.image-busy
+                            || (AppState.image-form-provider == "flux" && AppState.image-form-device == "cpu" && AppState.image-form-dtype == "fp16");
+                        clicked => {
+                            AppState.image-apply(
+                                AppState.image-form-provider,
+                                AppState.image-form-device,
+                                AppState.image-form-dtype);
+                        }
+                    }
+
+                    EfButton {
+                        text: "关闭图像";
+                        disabled: AppState.image-busy;
+                        clicked => { AppState.image-disable(); }
+                    }
+                }
+
+                Text {
+                    text: "配置只修改 .env，不会安装依赖或立即加载模型。重启服务器后生效。";
+                    font-family: Theme.font-text;
+                    font-size: 10.5px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+
+        EfPanel {
+            width: 36%;
+
+            VerticalLayout {
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "MODEL";
+                        zh: "模型权重";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfState {
+                        text: AppState.image-model.state == "ready" ? "本地就绪"
+                            : AppState.image-model.state == "missing" ? "缺失"
+                            : AppState.image-model.state == "error" ? "检查失败"
+                            : "未检查";
+                        kind: AppState.image-model.state == "ready" ? StatusKind.done
+                            : AppState.image-model.state == "error" ? StatusKind.active
+                            : StatusKind.off;
+                    }
+                }
+
+                Text {
+                    text: "FLUX.2-klein-4B";
+                    font-family: Theme.font-ui;
+                    font-size: 24px;
+                    font-weight: 800;
+                    color: Theme.ink;
+                }
+
+                Text {
+                    text: "4 步文生图。CPU 推理建议先确认内存与磁盘，并避免与语音模型同时驻留。";
+                    font-family: Theme.font-text;
+                    font-size: 11px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.5;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                FieldText {
+                    text: "WEIGHT PATH / 权重位置";
+                }
+
+                MonoText {
+                    text: AppState.image-model.destination == "" ? "尚未设置" : AppState.image-model.destination;
+                    wrap: word-wrap;
+                    max-lines: 3;
+                }
+
+                if AppState.image-model.detail != "": MonoText {
+                    text: AppState.image-model.detail;
+                    opacity: 0.8;
+                }
+
+                Text {
+                    text: "权重下载请使用顶部「模型终端」；运行中的服务按需加载，会实际占用内存。";
+                    font-family: Theme.font-text;
+                    font-size: 10px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+
+    LogConsole {
+        lines: AppState.logs;
+        en: "IMAGE LOG";
+        zh: "图像任务";
+        console-height: 200px;
+        show-actions: true;
+    }
+}

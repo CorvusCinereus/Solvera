@@ -1,7 +1,7 @@
 # Agent Instructions
 
-This project uses [Slint](https://slint.dev) for its user interface.
-It started from the [slint-rust-template](https://github.com/slint-ui/slint-rust-template) template.
+This project uses [Slint](https://slint.dev) for its user interface and Rust for
+the backend.
 This file may be older than the code.
 Where they disagree, trust the code, and update this file.
 
@@ -25,25 +25,18 @@ codex plugin add slint@slint
 npx skills add slint-ui/ai-plugins --skill slint
 ```
 
-## Turning the Template Into a Project
-
-Check whether the project still carries parts of the template, and offer to replace them:
-
-- `README.md` still describes the template.
-  Rewrite it for this application: what it does, how to build and run it, and screenshots.
-- The Git history is the template's, for example when `git log` shows commits from the Slint developers.
-  Offer to start a fresh history, and ask before you remove the old one.
-- Names from the template, such as `slint-rust-template` in `Cargo.toml`, remain in the build files and code.
-- This file still describes the template.
-  Update it for this project, and remove this section when nothing of the template is left.
-
-Do nothing here if the project has already done these steps.
-
 ## Build and Run
 
 ```sh
 cargo build
 cargo run
+```
+
+The backend is split by domain under `src/`; see `README.md` for the module map,
+the `AppState` contract, thread/lifecycle rules and secret handling.
+
+```sh
+cargo test
 ```
 
 ## Live Preview
@@ -69,3 +62,7 @@ Use live preview only during development, and keep it out of the build files.
   use the plugin's preview, or a screenshot of the live-preview application.
 - When the UI changes visibly, update the screenshots in `README.md`.
 - Format changed `.slint` files with `slint-lsp format -i <file>`.
+
+The UI talks to Rust only through the `AppState` global in `ui/state.slint`.
+Do not call CLI commands or touch files from page code; add a callback and wire it
+in `src/backend.rs` instead.

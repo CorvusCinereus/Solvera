@@ -1,16 +1,105 @@
-// 深色命令栏：品牌、当前角色、服务状态、设置与深浅切换。
+// 深色命令栏：品牌、分区导航、服务状态、日志抽屉和深浅切换。
 import { Theme } from "../theme.slint";
-import { AppConfigManager } from "../config.slint";
 import { CutCorner } from "../types.slint";
-import { SessionStore, ServerStore, SettingsStore } from "../store.slint";
+import { AppState } from "../state.slint";
 import { CutBox } from "surfaces.slint";
 import { CmdButton } from "controls.slint";
-import { FieldText } from "text.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> zh: "";
+    in property <string> en: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 68px;
+    height: 40px;
+    background: transparent;
+
+    if root.active: CutBox {
+        fill: Theme.signal;
+        cut: 6px;
+        corner: CutCorner.br;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+
+        Text {
+            text: root.en;
+            font-family: Theme.font-ui;
+            font-size: 7.5px;
+            font-weight: 600;
+            letter-spacing: 1.1px;
+            color: root.active ? Theme.on-signal : Theme.cmd-muted;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.zh;
+            font-family: Theme.font-ui;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: root.active ? Theme.on-signal : Theme.cmd-text;
+            horizontal-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: 0;
+        y: parent.height - 2px;
+        height: 2px;
+        width: root.active ? 0px : (ta.has-hover ? parent.width : 0px);
+        background: Theme.signal;
+        animate width {
+            duration: Theme.press;
+            easing: Theme.ease;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            nav-focus.focus();
+            root.clicked();
+        }
+    }
+
+    nav-focus := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.zh + " " + root.en;
+        accessible-checked: root.active;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        background: transparent;
+        border-color: root.active ? Theme.on-signal : Theme.signal;
+        border-width: 2px;
+        visible: nav-focus.has-focus;
+    }
+}
 
 export component CommandBar inherits Rectangle {
-    // 默认 60px；字体放到 32px 时整条命令栏一起长高。
-    height: max(60px, Theme.fs-heading + Theme.fs-mini + 22px);
+    height: 68px;
     background: Theme.cmd;
+
+    private property <[string]> labels: ["总览", "部署", "账号", "角色", "图像", "语音", "配置"];
+    private property <[string]> ens: ["OVERVIEW", "DEPLOY", "ACCOUNTS", "PERSONAS", "IMAGE", "VOICE", "CONFIG"];
 
     Rectangle {
         y: parent.height - 1px;
@@ -20,9 +109,8 @@ export component CommandBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        cross-axis-alignment: center;
-        padding-left: 20px;
-        padding-right: 16px;
+        padding-left: 22px;
+        padding-right: 18px;
         spacing: 14px;
 
         HorizontalLayout {
@@ -30,8 +118,8 @@ export component CommandBar inherits Rectangle {
             spacing: 10px;
 
             Rectangle {
-                width: 32px;
-                height: 32px;
+                width: 30px;
+                height: 30px;
                 background: transparent;
 
                 CutBox {
@@ -47,7 +135,7 @@ export component CommandBar inherits Rectangle {
                     width: parent.width - 4px;
                     height: parent.height;
                     font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
+                    font-size: 16px;
                     font-weight: 800;
                     color: Theme.on-signal;
                     horizontal-alignment: center;
@@ -62,18 +150,18 @@ export component CommandBar inherits Rectangle {
                 Text {
                     text: "SOLVERA";
                     font-family: Theme.font-ui;
-                    font-size: Theme.fs-heading;
+                    font-size: 17px;
                     font-weight: 800;
                     letter-spacing: 2.4px;
                     color: Theme.cmd-text;
                 }
 
                 Text {
-                    text: "对话客户端";
+                    text: "AGENT SERVER CONSOLE";
                     font-family: Theme.font-ui;
-                    font-size: Theme.fs-mini;
+                    font-size: 7.5px;
                     font-weight: 600;
-                    letter-spacing: 0.6px;
+                    letter-spacing: 1.4px;
                     color: Theme.cmd-muted;
                 }
             }
@@ -81,47 +169,35 @@ export component CommandBar inherits Rectangle {
 
         Rectangle {
             width: 1px;
-            height: 24px;
+            height: 26px;
             background: Theme.cmd-rule;
         }
 
         HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 8px;
+            horizontal-stretch: 0;
+            spacing: 2px;
+            alignment: start;
 
-            Text {
-                horizontal-stretch: 0;
-                text: "角色";
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-field;
-                font-weight: 600;
-                letter-spacing: 0.8px;
-                color: Theme.cmd-muted;
-                vertical-alignment: center;
-            }
-
-            Rectangle {
-                width: 1px;
-                height: 12px;
-                background: Theme.cmd-rule;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: SessionStore.persona-name == "" ? "未选择角色" : SessionStore.persona-name;
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-small;
-                font-weight: 700;
-                color: Theme.cmd-text;
-                vertical-alignment: center;
-                overflow: elide;
+            for label[i] in root.labels: NavItem {
+                zh: label;
+                en: root.ens[i];
+                active: AppState.page == i;
+                clicked => {
+                    AppState.page = i;
+                    AppState.page-changed(i);
+                }
             }
         }
 
-        // 服务状态：真数据，来自当前连接。
         Rectangle {
-            width: max(186px, Theme.fs-field * 8.8);
-            height: max(28px, Theme.fs-field + 12px);
+            horizontal-stretch: 1;
+            height: 1px;
+            background: transparent;
+        }
+
+        Rectangle {
+            width: 178px;
+            height: 28px;
             background: transparent;
             border-color: Theme.cmd-rule;
             border-width: 1px;
@@ -134,19 +210,18 @@ export component CommandBar inherits Rectangle {
                 Rectangle {
                     width: 7px;
                     height: 7px;
-                    background: ServerStore.status == "已连接" ? Theme.signal : transparent;
-                    border-color: ServerStore.status == "已连接" ? Theme.signal : Theme.cmd-muted;
+                    background: AppState.server-running ? Theme.signal : transparent;
+                    border-color: AppState.server-running ? Theme.signal : Theme.cmd-muted;
                     border-width: 1px;
                 }
 
                 Text {
-                    text: ServerStore.status;
+                    text: AppState.server-running ? "运行中" : "未启动";
                     font-family: Theme.font-ui;
-                    font-size: Theme.fs-field;
+                    font-size: 9.5px;
                     font-weight: 600;
-                    color: ServerStore.status == "已连接" ? Theme.signal : Theme.cmd-muted;
+                    color: AppState.server-running ? Theme.signal : Theme.cmd-muted;
                     vertical-alignment: center;
-                    overflow: elide;
                 }
 
                 Rectangle {
@@ -157,9 +232,9 @@ export component CommandBar inherits Rectangle {
 
                 Text {
                     horizontal-stretch: 1;
-                    text: ServerStore.account == "" ? "未登录" : ServerStore.account;
+                    text: AppState.server-endpoint == "" ? AppState.server-port : AppState.server-endpoint;
                     font-family: Theme.font-ui;
-                    font-size: Theme.fs-mini;
+                    font-size: 9px;
                     color: Theme.cmd-muted;
                     vertical-alignment: center;
                     overflow: elide;
@@ -168,19 +243,22 @@ export component CommandBar inherits Rectangle {
         }
 
         CmdButton {
-            text: "设置";
-            active: SettingsStore.visible;
-            clicked => {
-                SettingsStore.tab = 0;
-                SettingsStore.visible = true;
-            }
+            text: AppState.model-terminal-running ? "模型终端 ·" : "模型终端";
+            active: AppState.model-terminal-open || AppState.model-terminal-running;
+            clicked => { AppState.model-terminal-open = true; }
+        }
+
+        CmdButton {
+            text: "运行日志";
+            active: AppState.log-drawer-open;
+            clicked => { AppState.log-drawer-open = true; }
         }
 
         CmdButton {
             text: Theme.dark ? "浅色" : "深色";
             clicked => {
                 Theme.dark = !Theme.dark;
-                AppConfigManager.save-appearance(Theme.dark, Theme.reduced-motion);
+                AppState.ui-preference-changed(Theme.dark, Theme.reduced-motion);
             }
         }
     }

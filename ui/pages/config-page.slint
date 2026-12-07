@@ -1,0 +1,355 @@
+// 服务配置：写入 .env 的模型接口、服务参数、有效配置读取与界面偏好。
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { ConfigRow } from "../types.slint";
+import { EfPanel } from "../components/surfaces.slint";
+import {
+    EfButton,
+    EfSegmented,
+    EfSwitch,
+    EfTextField,
+} from "../components/controls.slint";
+import {
+    EfNotice,
+    EmptyState,
+    FieldText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+
+component ConfigLine inherits VerticalLayout {
+    in property <string> label: "";
+    in property <string> value: "";
+    in property <bool> alert: false;
+
+    vertical-stretch: 0;
+    spacing: 0;
+
+    HorizontalLayout {
+        height: 34px;
+        spacing: 10px;
+
+        FieldText {
+            width: 150px;
+            text: root.label;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 24px;
+            background: root.alert ? Theme.signal : transparent;
+
+            Text {
+                x: root.alert ? 7px : 0px;
+                width: parent.width - (root.alert ? 14px : 0px);
+                height: parent.height;
+                text: root.value == "" ? "—" : root.value;
+                font-family: Theme.font-ui;
+                font-size: 11px;
+                color: Theme.ink;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.rule;
+        opacity: 0.65;
+    }
+}
+
+export component ConfigPage inherits PageScroll {
+    PageHead {
+        eyebrow: "CONFIG";
+        title: "服务配置";
+        lede: "读取有效配置，并写入部署目录的 .env；运行中的服务需重启后生效。";
+        count: AppState.config-checked ? AppState.last-check : "未检查";
+
+        EfButton {
+            surface: Theme.paper;
+            text: "运行检查";
+            small: true;
+            clicked => { AppState.config-refresh(); }
+        }
+    }
+
+    EfNotice {
+        text: "模型 API Key 是只写字段：保存后只存在于部署目录的 .env，界面和日志都不会显示它。";
+        flag: "注意";
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 62%;
+
+            VerticalLayout {
+                spacing: 16px;
+
+                PairTitle {
+                    en: "MODEL GATEWAY";
+                    zh: "模型接口";
+                }
+
+                EfSegmented {
+                    options: [
+                        { value: "openai", label: "OpenAI 兼容" },
+                        { value: "mock", label: "MOCK 模拟" },
+                    ];
+                    value <=> AppState.config-form-provider;
+                }
+
+                EfTextField {
+                    label: "LLM 基础地址";
+                    placeholder: "https://api.deepseek.com";
+                    hint: "服务会追加 /chat/completions；不要重复填写该后缀。";
+                    text <=> AppState.config-form-base-url;
+                }
+
+                EfTextField {
+                    label: "模型名";
+                    placeholder: "deepseek-v4-pro";
+                    text <=> AppState.config-form-model;
+                }
+
+                EfTextField {
+                    label: "模型 API Key";
+                    placeholder: "留空表示保持已有值";
+                    password: true;
+                    hint: "只写入 .env；保存成功后输入框会被清空。";
+                    text <=> AppState.config-form-api-key;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "SERVICE";
+                    zh: "服务";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    EfTextField {
+                        horizontal-stretch: 2;
+                        label: "监听地址";
+                        placeholder: "127.0.0.1";
+                        text <=> AppState.config-form-host;
+                    }
+
+                    EfTextField {
+                        width: 150px;
+                        label: "端口";
+                        placeholder: "8000";
+                        text <=> AppState.config-form-port;
+                    }
+                }
+
+                EfTextField {
+                    label: "数据目录 AGENT_DATA_DIR";
+                    placeholder: "/opt/solvera/data";
+                    hint: "SQLite、上传、图像与语音缓存的根目录。同一目录只允许一个 HTTP 服务进程。";
+                    browsable: true;
+                    text <=> AppState.config-form-data-dir;
+                    browse-clicked => { AppState.config-form-data-dir = AppState.pick-directory("选择数据目录"); }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "FEATURES";
+                    zh: "可选能力";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    FieldText {
+                        text: "图像";
+                        width: 54px;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.image.provider + " │ " + AppState.image.device + " │ " + AppState.image.dtype;
+                        font-family: Theme.font-ui;
+                        font-size: 11px;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                    }
+
+                    EfButton {
+                        text: "前往图像";
+                        small: true;
+                        clicked => { AppState.page = 4; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    FieldText {
+                        text: "语音";
+                        width: 54px;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.voice.provider + " │ ASR " + AppState.voice.asr-device + " │ TTS " + AppState.voice.tts-device;
+                        font-family: Theme.font-ui;
+                        font-size: 11px;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                    }
+
+                    EfButton {
+                        text: "前往语音";
+                        small: true;
+                        clicked => { AppState.page = 5; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    EfButton {
+                        text: "保存配置";
+                        kind: primary;
+                        busy: AppState.config-busy;
+                        disabled: AppState.config-busy || !AppState.deployed;
+                        clicked => {
+                            AppState.config-save({
+                                model-provider: AppState.config-form-provider,
+                                llm-base-url: AppState.config-form-base-url,
+                                llm-model: AppState.config-form-model,
+                                llm-api-key: AppState.config-form-api-key,
+                                server-host: AppState.config-form-host,
+                                server-port: AppState.config-form-port,
+                                data-dir: AppState.config-form-data-dir,
+                            });
+                        }
+                    }
+
+                    EfButton {
+                        text: "重新读取";
+                        clicked => { AppState.config-refresh(); }
+                    }
+                }
+
+                if !AppState.deployed: EfNotice {
+                    text: "还没有部署目录可写入。先在部署页完成环境准备，再回来保存配置。";
+                    flag: "下一步";
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+
+        EfPanel {
+            width: 36%;
+
+            VerticalLayout {
+                spacing: 10px;
+
+                PairTitle {
+                    en: "EFFECTIVE";
+                    zh: "有效配置";
+                }
+
+                if AppState.config-rows.length == 0: EmptyState {
+                    text: "尚未读取有效配置。点击右上角“运行检查”，或保存配置后再次读取。";
+                }
+
+                if AppState.config-rows.length > 0: HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+
+                    FieldText {
+                        width: 150px;
+                        text: "KEY";
+                    }
+
+                    FieldText {
+                        horizontal-stretch: 1;
+                        text: "VALUE";
+                        horizontal-alignment: right;
+                    }
+                }
+
+                for row in AppState.config-rows: ConfigLine {
+                    label: row.label;
+                    value: row.value;
+                    alert: row.alert;
+                }
+
+                if AppState.config-rows.length > 0: Rectangle {
+                    height: 4px;
+                    background: transparent;
+                }
+
+                if AppState.config-rows.length > 0: EfNotice {
+                    text: "配置摘要来自 solvera.py check；不会输出模型密钥。修改 .env 后请重启服务。";
+                    flag: "来源";
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+
+    EfPanel {
+        VerticalLayout {
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                PairTitle {
+                    en: "INTERFACE";
+                    zh: "界面";
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                FieldText {
+                    text: "本机偏好，不写入服务器 .env";
+                }
+            }
+
+            EfSwitch {
+                label: "深色界面";
+                note: "深色是独立的一套完整主题，不是简单反色。";
+                checked <=> Theme.dark;
+                toggled(v) => { AppState.ui-preference-changed(v, Theme.reduced-motion); }
+            }
+
+            EfSwitch {
+                label: "减少动效";
+                note: "关闭入场和擦入动画，保留内容与状态变化。";
+                checked <=> Theme.reduced-motion;
+                toggled(v) => { AppState.ui-preference-changed(Theme.dark, v); }
+            }
+        }
+    }
+}

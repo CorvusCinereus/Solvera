@@ -1,0 +1,262 @@
+// Solvera 管理控制台与 Rust 后端之间的唯一契约。
+// 所有后端可写的状态、所有界面发起的动作都集中在 AppState。
+// Rust 通过 AppWindow 的 global::<AppState>() 读写这些属性并安装回调。
+import {
+    Activity,
+    ConfigForm,
+    ConfigRow,
+    DeployRequest,
+    DeployStep,
+    ImageStatus,
+    LogLine,
+    Metric,
+    ModelRow,
+    PersonaRow,
+    PipeNode,
+    UserRow,
+    VoiceStatus,
+} from "types.slint";
+
+export global AppState {
+    // ── 界面与会话 ──────────────────────────────────────────────
+    in-out property <int> page: 0;
+    in-out property <bool> log-drawer-open: false;
+    in-out property <bool> account-dialog-open: false;
+    in-out property <string> account-form-name: "";
+    in-out property <bool> account-create-busy: false;
+    // 账号管理弹窗：查看账号信息、签发/复制令牌、跳转角色。
+    in-out property <bool> account-manage-open: false;
+    in-out property <string> account-manage-id: "";
+    in-out property <string> account-manage-name: "";
+    in-out property <string> account-manage-created: "";
+    in-out property <bool> token-dialog-open: false;
+    in-out property <string> token-dialog-user: "";
+    in-out property <string> token-dialog-value: "";
+    in-out property <string> token-dialog-kind: "";
+    // 本次会话最近一次创建/签发得到的令牌。只用于账号管理的“复制令牌”，
+    // 不写本地设置、不进日志、不上传；关闭应用即丢失。界面始终以密码格式显示。
+    in-out property <string> account-token-user-id: "";
+    in-out property <string> account-token-value: "";
+    in-out property <bool> account-token-busy: false;
+    in-out property <bool> persona-dialog-open: false;
+    in-out property <string> persona-form-account-id: "";
+    in-out property <string> persona-form-account-name: "";
+    in-out property <string> persona-form-name: "";
+    in-out property <string> persona-form-core: "";
+    in-out property <string> persona-form-error: "";
+    in-out property <bool> persona-create-busy: false;
+    in-out property <bool> stop-confirm-open: false;
+    in-out property <string> notice-title: "";
+    in-out property <string> notice-text: "";
+    in-out property <string> notice-kind: "info";
+    in-out property <bool> notice-open: false;
+    in-out property <string> app-version: "v0.1.0";
+
+    // 任一模态层打开时，主内容与命令栏被禁用，焦点不会跑到背景里。
+    in property <bool> modal-open:
+        account-dialog-open || account-manage-open || persona-dialog-open || token-dialog-open
+        || stop-confirm-open || log-drawer-open || model-terminal-open;
+
+    // ── 服务器与运行状态 ────────────────────────────────────────
+    in-out property <bool> deployed: false;
+    // 服务器默认位于可执行文件同级的 agent-server 子目录；用户可在部署页修改。
+    in-out property <string> server-dir: "";
+    in-out property <string> server-dir-default: "";
+    in-out property <bool> server-dir-present: false;
+    in-out property <string> deploy-version: "";
+    in-out property <bool> server-running: false;
+    in-out property <bool> server-busy: false;
+    in-out property <string> server-health: "unknown";
+    in-out property <string> server-version: "";
+    in-out property <string> server-endpoint: "";
+    in-out property <string> server-host: "";
+    in-out property <string> server-port: "";
+    in-out property <string> server-uptime: "";
+    in-out property <string> server-pid: "";
+    in-out property <string> data-dir: "";
+    in-out property <string> model-provider: "";
+    in-out property <string> last-check: "";
+
+    // ── 部署表单与进度 ──────────────────────────────────────────
+    // 服务器目录默认为 <可执行文件目录>/agent-server，可在部署页更改。
+    // 环境由服务器目录根目录随附的 uv 创建（Windows 可能为 uv.exe），不需要用户提供 Python。
+    in-out property <bool> deploy-uv-present: false;
+    in-out property <string> deploy-uv-detail: "";
+    in-out property <bool> deploy-start-after: true;
+    in-out property <bool> deploy-install-memory: true;
+    in-out property <bool> deploy-install-image: false;
+    in-out property <bool> deploy-install-voice: false;
+    in-out property <string> deploy-model-provider: "openai";
+    in-out property <string> deploy-llm-base-url: "https://api.deepseek.com";
+    in-out property <string> deploy-llm-model: "";
+    in-out property <string> deploy-llm-api-key: "";
+    in-out property <string> deploy-account: "";
+    in-out property <string> deploy-host: "127.0.0.1";
+    in-out property <string> deploy-port: "8000";
+    in-out property <bool> deploy-running: false;
+    in-out property <float> deploy-progress: 0;
+    in-out property <bool> deploy-progress-known: false;
+    in-out property <string> deploy-current-step: "";
+    in-out property <string> deploy-elapsed: "";
+    in-out property <string> deploy-error: "";
+    in-out property <[DeployStep]> deploy-steps: [];
+
+    // ── 账号与角色 ──────────────────────────────────────────────
+    in-out property <[UserRow]> users: [];
+    in-out property <[PersonaRow]> personas: [];
+    in-out property <string> selected-user-id: "";
+    in-out property <string> selected-user-name: "";
+    in-out property <bool> users-busy: false;
+    in-out property <bool> personas-busy: false;
+
+    // ── 图像 ────────────────────────────────────────────────────
+    in-out property <ImageStatus> image: {
+        provider: "disabled",
+        device: "cpu",
+        dtype: "bf16",
+        timeout: "",
+        model-path: "",
+        python: "",
+    };
+    in-out property <ModelRow> image-model: {
+        key: "flux",
+        title: "FLUX.2-klein-4B",
+        en: "IMAGE",
+        state: "unknown",
+        destination: "",
+        detail: "",
+    };
+    in-out property <string> image-form-provider: "flux";
+    in-out property <string> image-form-device: "cpu";
+    in-out property <string> image-form-dtype: "bf16";
+    in-out property <bool> image-busy: false;
+
+    // ── 语音 ────────────────────────────────────────────────────
+    in-out property <VoiceStatus> voice: {
+        provider: "disabled",
+        asr-device: "cpu",
+        tts-device: "cpu",
+        reference-enabled: false,
+        timeout: "",
+        python: "",
+    };
+    in-out property <ModelRow> asr-model: {
+        key: "asr",
+        title: "Faster Whisper Large V3 Turbo",
+        en: "ASR",
+        state: "unknown",
+        destination: "",
+        detail: "",
+    };
+    in-out property <ModelRow> tts-model: {
+        key: "tts",
+        title: "OmniVoice",
+        en: "TTS",
+        state: "unknown",
+        destination: "",
+        detail: "",
+    };
+    in-out property <string> voice-form-provider: "local";
+    in-out property <string> voice-form-asr-device: "cpu";
+    in-out property <string> voice-form-tts-device: "cpu";
+    in-out property <bool> voice-form-reference: false;
+    in-out property <bool> voice-busy: false;
+
+    // ── 记忆门控模型 ────────────────────────────────────────────
+    in-out property <ModelRow> memory-model: {
+        key: "memory",
+        title: "BGE 记忆门控",
+        en: "MEMORY",
+        state: "unknown",
+        destination: "",
+        detail: "",
+    };
+
+    // ── 有效配置（solvera.py check 的可读摘要）──────────────────
+    in-out property <string> config-form-provider: "openai";
+    in-out property <string> config-form-base-url: "";
+    in-out property <string> config-form-model: "";
+    in-out property <string> config-form-api-key: "";
+    in-out property <string> config-form-host: "127.0.0.1";
+    in-out property <string> config-form-port: "8000";
+    in-out property <string> config-form-data-dir: "";
+    in-out property <[ConfigRow]> config-rows: [];
+    in-out property <bool> config-busy: false;
+    in-out property <bool> config-checked: false;
+
+    // ── 总览 ────────────────────────────────────────────────────
+    in-out property <[PipeNode]> pipeline: [];
+    in-out property <[Metric]> metrics: [];
+    in-out property <[Activity]> activities: [];
+
+    // ── 运行日志（后端按时间倒序维护，最新在前）─────────────────
+    // 该属性的模型由 Rust 端 UiSink 持有；启动时 UiSink 通过 AppState.set_logs()
+    // 把同一个 VectorModel 绑定到这里。界面只读；复制/清空走下面的回调。
+    in-out property <[LogLine]> logs: [];
+
+    // ── 回调：界面 → Rust 后端 ──────────────────────────────────
+    callback page-changed(page: int);
+    callback ui-preference-changed(dark: bool, reduced-motion: bool);
+
+    // 通用
+    callback refresh-all();
+    callback copy-text(text: string);
+    callback open-url(url: string);
+    callback pick-directory(title: string) -> string;
+    callback pick-file(title: string, filter: string) -> string;
+    callback read-text-file(path: string) -> string;
+    callback choose-persona-core-file();
+    callback dismiss-notice();
+    callback copy-logs();
+    callback clear-logs();
+
+    // 账号
+    callback create-user(name: string);
+    callback issue-token(user-id: string);
+    callback refresh-users();
+
+    // 角色
+    callback select-account(user-id: string);
+    callback refresh-personas(user-id: string);
+    callback create-persona(user-id: string, name: string, core: string);
+
+    // 图像
+    callback image-apply(provider: string, device: string, dtype: string);
+    callback image-disable();
+    callback image-refresh();
+    // 显式下载 FLUX 权重；不加载模型，不改变 .env。
+
+    // 语音
+    callback voice-apply(provider: string, asr-device: string, tts-device: string);
+    callback voice-disable();
+    callback voice-reference-set(enabled: bool);
+    callback voice-refresh();
+    // ── 模型终端：下载/预热权重，输出按终端方式追加 ───────────────
+    in-out property <bool> model-terminal-open: false;
+    in-out property <bool> model-terminal-running: false;
+    in-out property <string> model-terminal-title: "";
+    // idle | running | ok | error | cancelled
+    in-out property <string> model-terminal-state: "idle";
+    in-out property <string> model-terminal-output: "";
+    // command: image | asr | tts | both | memory
+    callback model-terminal-run(command: string);
+    callback model-terminal-cancel();
+
+    // 服务器
+    callback server-start(host: string, port: string, create-user: string);
+    callback server-stop();
+    callback server-open();
+    callback server-refresh();
+    callback open-data-dir();
+
+    // 部署
+    callback deploy-start(request: DeployRequest);
+    callback deploy-cancel();
+    callback deploy-verify();
+    callback deploy-refresh();
+    callback deploy-check-server();
+
+    // 配置
+    callback config-save(form: ConfigForm);
+    callback config-refresh();
+}

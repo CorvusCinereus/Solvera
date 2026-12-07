@@ -1,0 +1,386 @@
+// 语音生成：本地 ASR / TTS、授权参考声音、权重下载与只读状态。
+import { Theme } from "../theme.slint";
+import { ModelRow, StatusKind } from "../types.slint";
+import { AppState } from "../state.slint";
+import { EfPanel } from "../components/surfaces.slint";
+import {
+    EfButton,
+    EfSegmented,
+    EfState,
+    EfSwitch,
+} from "../components/controls.slint";
+import {
+    EfNotice,
+    FieldText,
+    MonoText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+import { LogConsole } from "../components/data.slint";
+
+component InfoRow inherits HorizontalLayout {
+    in property <string> label: "";
+    in property <string> value: "";
+
+    height: 30px;
+    spacing: 10px;
+
+    FieldText {
+        text: root.label;
+    }
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.value == "" ? "—" : root.value;
+        font-family: Theme.font-ui;
+        font-size: 11px;
+        color: Theme.ink;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component VoiceModelBlock inherits VerticalLayout {
+    in property <ModelRow> model: {
+        key: "",
+        title: "",
+        en: "",
+        state: "unknown",
+        destination: "",
+        detail: "",
+    };
+
+    vertical-stretch: 0;
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+
+            Text {
+                text: root.model.title;
+                font-family: Theme.font-ui;
+                font-size: 14px;
+                font-weight: 700;
+                color: Theme.ink;
+                overflow: elide;
+            }
+
+            FieldText {
+                text: root.model.en;
+            }
+        }
+
+        EfState {
+            text: root.model.state == "ready" ? "本地就绪"
+                : root.model.state == "missing" ? "缺失"
+                : root.model.state == "error" ? "检查失败"
+                : "未检查";
+            kind: root.model.state == "ready" ? StatusKind.done
+                : root.model.state == "error" ? StatusKind.active
+                : StatusKind.off;
+        }
+    }
+
+    MonoText {
+        text: root.model.destination == "" ? "路径尚未设置" : root.model.destination;
+        wrap: word-wrap;
+        max-lines: 2;
+    }
+
+    if root.model.detail != "": MonoText {
+        text: root.model.detail;
+        opacity: 0.8;
+    }
+}
+
+export component VoicePage inherits PageScroll {
+    PageHead {
+        eyebrow: "VOICE";
+        title: "语音生成";
+        lede: "Faster Whisper 转写、OmniVoice 朗读，以及经授权的参考声音。";
+        count: AppState.voice.provider == "disabled"
+            ? "已关闭"
+            : AppState.voice.provider + " │ ASR " + AppState.voice.asr-device + " │ TTS " + AppState.voice.tts-device;
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => { AppState.voice-refresh(); }
+        }
+    }
+
+    if AppState.voice.provider == "disabled": EfNotice {
+        text: "语音功能当前关闭。选择本地模型或 MOCK 并应用后，需要重启服务器才会生效。";
+        flag: "已关闭";
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 62%;
+
+            VerticalLayout {
+                spacing: 16px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "CONFIGURATION";
+                        zh: "运行配置";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfState {
+                        text: AppState.voice.provider == "local" ? "LOCAL"
+                            : AppState.voice.provider == "mock" ? "MOCK"
+                            : "已关闭";
+                        kind: AppState.voice.provider == "local" ? StatusKind.done
+                            : AppState.voice.provider == "mock" ? StatusKind.active
+                            : StatusKind.off;
+                    }
+                }
+
+                EfSegmented {
+                    options: [
+                        { value: "local", label: "本地模型" },
+                        { value: "mock", label: "MOCK 模拟" },
+                        { value: "disabled", label: "关闭" },
+                    ];
+                    value <=> AppState.voice-form-provider;
+                }
+
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: stretch;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        FieldText {
+                            text: "ASR DEVICE / 识别设备";
+                        }
+
+                        EfSegmented {
+                            options: [
+                                { value: "cpu", label: "CPU" },
+                                { value: "cuda", label: "CUDA" },
+                            ];
+                            value <=> AppState.voice-form-asr-device;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        FieldText {
+                            text: "TTS DEVICE / 合成设备";
+                        }
+
+                        EfSegmented {
+                            options: [
+                                { value: "cpu", label: "CPU" },
+                                { value: "cuda", label: "CUDA" },
+                            ];
+                            value <=> AppState.voice-form-tts-device;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                EfSwitch {
+                    label: "授权参考声音";
+                    note: "只使用已获授权的参考声音，用于音色参考；不用于生物识别或账号认证。开关会写入 .env。";
+                    checked <=> AppState.voice-form-reference;
+                    disabled: AppState.voice-busy;
+                    toggled(v) => { AppState.voice-reference-set(v); }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "READOUT";
+                    zh: "当前配置";
+                }
+
+                InfoRow {
+                    label: "超时";
+                    value: AppState.voice.timeout + (AppState.voice.timeout == "" ? "" : " 秒");
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "ASR 设备";
+                    value: AppState.voice.asr-device;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "TTS 设备";
+                    value: AppState.voice.tts-device;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "参考声音";
+                    value: AppState.voice.reference-enabled ? "已启用" : "已关闭";
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                    opacity: 0.7;
+                }
+
+                InfoRow {
+                    label: "Python";
+                    value: AppState.voice.python;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    EfButton {
+                        text: "应用配置";
+                        kind: primary;
+                        busy: AppState.voice-busy;
+                        disabled: AppState.voice-busy;
+                        clicked => {
+                            AppState.voice-apply(
+                                AppState.voice-form-provider,
+                                AppState.voice-form-asr-device,
+                                AppState.voice-form-tts-device);
+                        }
+                    }
+
+                    EfButton {
+                        text: "关闭语音";
+                        disabled: AppState.voice-busy;
+                        clicked => { AppState.voice-disable(); }
+                    }
+                }
+
+                Text {
+                    text: "配置只修改 .env，不会安装依赖或立即加载模型。重启服务器后生效。";
+                    font-family: Theme.font-text;
+                    font-size: 10.5px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+
+        EfPanel {
+            width: 36%;
+
+            VerticalLayout {
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "MODELS";
+                        zh: "模型权重";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                Text {
+                    text: "两个模型的权重可在此显式下载到本地缓存；下载不会加载模型。权重较大，加载时会占用内存。";
+                    font-family: Theme.font-text;
+                    font-size: 11px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.5;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                VoiceModelBlock {
+                    model: AppState.asr-model;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                VoiceModelBlock {
+                    model: AppState.tts-model;
+                }
+
+                Text {
+                    text: "权重下载请使用顶部「模型终端」；参考声音必须来自你已获授权的来源。";
+                    font-family: Theme.font-text;
+                    font-size: 10px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+
+    LogConsole {
+        lines: AppState.logs;
+        en: "VOICE LOG";
+        zh: "语音任务";
+        console-height: 200px;
+        show-actions: true;
+    }
+}

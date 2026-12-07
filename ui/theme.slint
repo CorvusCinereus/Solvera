@@ -1,11 +1,10 @@
-// Solvera 对话客户端 — 终末地风味设计变量
-// 变体卡：standard / neutral / standard / grid / standard / full
-// 强调色只用于「当前位置、可操作内容、醒目提醒」，只做填充。
+// Solvera 管理控制台 — 终末地风味设计变量
+// 变体卡：标准 / neutral / standard / grid / standard / full
+// 强调色只用于“当前位置、可操作内容、醒目提醒”，只做填充。
 import "fonts/Saira.ttf";
-import { AppConfigManager } from "config.slint";
 
 export global Theme {
-    // 外观。界面里的开关直接写入这里。
+    // 外观。Rust 可通过 Theme 全局直接设置，界面里的开关也会写入这里。
     in-out property <bool> dark: false;
     in-out property <bool> reduced-motion: false;
 
@@ -51,16 +50,6 @@ export global Theme {
     in property <string> font-ui: "Saira";
     in property <string> font-text: "Noto Sans CJK SC";
     in property <string> font-mono: "monospace";
-
-    // 字号：跟随设置在「基础」里的字体大小，正文之外按比例缩放。
-    in property <length> fs: clamp(AppConfigManager.config.font-size, 12px, 32px);
-    in property <length> fs-mini: max(9px, fs * 0.56);
-    in property <length> fs-field: max(10px, fs * 0.69);
-    in property <length> fs-eyebrow: max(10px, fs * 0.625);
-    in property <length> fs-small: max(12px, fs * 0.8125);
-    in property <length> fs-heading: fs * 1.125;
-    in property <length> fs-title: fs * 1.375;
-    in property <length> fs-display: fs * 2.1;
 
     // 尺寸
     in property <length> cut: 7px;

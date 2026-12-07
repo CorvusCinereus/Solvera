@@ -7,9 +7,9 @@ export component Eyebrow inherits Text {
     in property <bool> slash: false;
     text: (slash ? "// " : "") + caption;
     font-family: Theme.font-ui;
-    font-size: Theme.fs-eyebrow;
+    font-size: 10px;
     font-weight: 600;
-    letter-spacing: max(0.6px, Theme.fs * 0.09);
+    letter-spacing: 1.5px;
     color: Theme.ink-2;
     vertical-alignment: center;
 }
@@ -27,7 +27,7 @@ export component PairTitle inherits VerticalLayout {
     Text {
         text: root.zh;
         font-family: Theme.font-ui;
-        font-size: Theme.fs-heading;
+        font-size: 18px;
         font-weight: 700;
         color: Theme.ink;
         vertical-alignment: center;
@@ -36,7 +36,7 @@ export component PairTitle inherits VerticalLayout {
 
 export component FieldText inherits Text {
     font-family: Theme.font-ui;
-    font-size: Theme.fs-field;
+    font-size: 11px;
     font-weight: 500;
     letter-spacing: 0.35px;
     color: Theme.ink-2;
@@ -46,7 +46,7 @@ export component FieldText inherits Text {
 
 export component MonoText inherits Text {
     font-family: Theme.font-mono;
-    font-size: Theme.fs-field;
+    font-size: 11px;
     color: Theme.ink-2;
     vertical-alignment: center;
     overflow: elide;
@@ -58,7 +58,6 @@ export component PageHead inherits VerticalLayout {
     in property <string> lede: "";
     in property <string> count: "";
 
-    vertical-stretch: 0;
     spacing: 10px;
 
     HorizontalLayout {
@@ -77,7 +76,7 @@ export component PageHead inherits VerticalLayout {
             Text {
                 text: root.title;
                 font-family: Theme.font-ui;
-                font-size: Theme.fs-display;
+                font-size: 34px;
                 font-weight: 800;
                 color: Theme.ink;
                 letter-spacing: -0.2px;
@@ -86,7 +85,7 @@ export component PageHead inherits VerticalLayout {
             if root.lede != "": Text {
                 text: root.lede;
                 font-family: Theme.font-text;
-                font-size: Theme.fs-small;
+                font-size: 13px;
                 color: Theme.ink-2;
                 wrap: word-wrap;
                 max-width: 640px;
@@ -94,11 +93,9 @@ export component PageHead inherits VerticalLayout {
             }
         }
 
-        VerticalLayout {
-            horizontal-stretch: 0;
-            alignment: start;
-            spacing: 7px;
-
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
             if root.count != "": FieldText {
                 text: root.count;
             }
@@ -130,7 +127,7 @@ export component EfNotice inherits Rectangle {
         spacing: 12px;
 
         Rectangle {
-            width: 50px;
+            width: 44px;
             height: 22px;
             background: Theme.signal;
 
@@ -138,7 +135,7 @@ export component EfNotice inherits Rectangle {
                 text: root.flag;
                 color: Theme.on-signal;
                 font-family: Theme.font-ui;
-                font-size: Theme.fs-eyebrow;
+                font-size: 10px;
                 font-weight: 700;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -148,7 +145,7 @@ export component EfNotice inherits Rectangle {
         body := Text {
             text: root.text;
             font-family: Theme.font-text;
-            font-size: Theme.fs-small;
+            font-size: 12px;
             color: Theme.ink;
             wrap: word-wrap;
             line-height-factor: 1.45;
@@ -178,7 +175,7 @@ export component EmptyState inherits Rectangle {
         Text {
             text: root.text;
             font-family: Theme.font-text;
-            font-size: Theme.fs-small;
+            font-size: 12px;
             color: Theme.ink-2;
             wrap: word-wrap;
             line-height-factor: 1.5;
@@ -188,11 +185,9 @@ export component EmptyState inherits Rectangle {
 }
 
 // 页面滚动容器：鼠标滚轮、触控板、触屏拖动都能滚；
-// 右侧一条 3px 的 trace 色滚动条。
+// 右侧一条 3px 的 trace 色滚动条。内容最大宽度 1440px 并居中。
 export component PageScroll inherits Rectangle {
     in property <length> content-pad: Theme.page-pad;
-    // 打开页面时先滚到这里；默认从顶部开始。
-    in property <length> initial-scroll-y: 0px;
     background: transparent;
 
     scroll := Flickable {
@@ -203,27 +198,12 @@ export component PageScroll inherits Rectangle {
         content-height: content.preferred-height;
 
         content := VerticalLayout {
-            x: 0;
-            width: scroll.width;
+            x: Math.max(0px, (scroll.width - Math.min(scroll.width, 1440px)) / 2);
+            width: Math.min(scroll.width, 1440px);
             padding: root.content-pad;
             spacing: 20px;
             alignment: start;
             @children
-        }
-    }
-
-    init => {
-        if (root.initial-scroll-y > 0px) {
-            scroll-to-timer.running = true;
-        }
-    }
-
-    scroll-to-timer := Timer {
-        interval: 32ms;
-        running: false;
-        triggered => {
-            self.running = false;
-            scroll.content-y = -root.initial-scroll-y;
         }
     }
 

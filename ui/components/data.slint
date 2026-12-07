@@ -1,0 +1,370 @@
+// 数据部件：进度、日志、部署步骤、部署管线节点。
+import { Theme } from "../theme.slint";
+import {
+    DeployStep,
+    LogLine,
+    PipeNode,
+    StatusKind,
+} from "../types.slint";
+import { AppState } from "../state.slint";
+import { CmdButton, EfState, EfTag } from "controls.slint";
+import { Eyebrow } from "text.slint";
+
+export component EfProgress inherits VerticalLayout {
+    in property <float> value: 0;
+    in property <bool> known: false;
+    in property <bool> running: false;
+    in property <string> en: "";
+    in property <string> label: "";
+
+    vertical-stretch: 0;
+    spacing: 7px;
+
+    private property <int> pct: Math.round(Math.max(0, Math.min(1, root.value)) * 100);
+    private property <string> pad: root.pct < 10 ? "00" : root.pct < 100 ? "0" : "";
+    private property <string> pct-text: "\{root.pct}";
+    private property <int> tick: 0;
+
+    Timer {
+        interval: 100ms;
+        running: root.running && !root.known && !Theme.reduced-motion;
+        triggered => { root.tick = Math.mod(root.tick + 1, 24); }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        Eyebrow {
+            caption: root.en;
+        }
+
+        Text {
+            text: root.label;
+            font-family: Theme.font-ui;
+            font-size: 11px;
+            color: Theme.ink-2;
+            vertical-alignment: center;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.known ? root.pad + root.pct-text + "%" : "----";
+            font-family: Theme.font-ui;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: Theme.ink;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 3px;
+        for i in 24: Rectangle {
+            height: 8px;
+            horizontal-stretch: 1;
+            background: root.known
+                ? (i < root.pct * 24 / 100 ? Theme.signal : Theme.chip)
+                : (root.running && i == root.tick ? Theme.signal : Theme.chip);
+        }
+    }
+}
+
+export component LogConsole inherits Rectangle {
+    in property <[LogLine]> lines: [];
+    in property <string> en: "LOG";
+    in property <string> zh: "运行日志";
+    in property <length> console-height: 200px;
+    in property <bool> show-actions: true;
+
+    height: root.console-height;
+    background: Theme.cmd;
+
+    VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: Theme.cmd;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 10px;
+
+                Eyebrow {
+                    caption: root.en;
+                    color: Theme.cmd-muted;
+                }
+
+                Text {
+                    text: root.zh;
+                    font-family: Theme.font-ui;
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.cmd-text;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "\{root.lines.length} 条";
+                    font-family: Theme.font-ui;
+                    font-size: 10px;
+                    color: Theme.cmd-muted;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                if root.show-actions: CmdButton {
+                    text: "复制";
+                    clicked => { AppState.copy-logs(); }
+                }
+                if root.show-actions: CmdButton {
+                    text: "清空";
+                    clicked => { AppState.clear-logs(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.cmd-rule;
+        }
+
+        body := Flickable {
+            width: parent.width;
+            height: parent.height - 37px;
+            interactive: true;
+            mouse-drag-pan-enabled: false;
+
+            VerticalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 3px;
+
+                if root.lines.length == 0: Text {
+                    text: "当前没有日志。操作开始后，日志会按时间倒序列在这里。";
+                    font-family: Theme.font-text;
+                    font-size: 11px;
+                    color: Theme.cmd-muted;
+                    wrap: word-wrap;
+                    line-height-factor: 1.5;
+                }
+
+                for line in root.lines: Rectangle {
+                    height: 20px;
+                    background: transparent;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        Text {
+                            width: 58px;
+                            text: line.time;
+                            font-family: Theme.font-mono;
+                            font-size: 10px;
+                            color: Theme.cmd-muted;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 38px;
+                            height: 15px;
+                            background: line.level == "WARN" || line.level == "ERR" ? Theme.signal : transparent;
+
+                            Text {
+                                text: line.level;
+                                color: line.level == "WARN" || line.level == "ERR" ? Theme.on-signal : Theme.cmd-muted;
+                                font-family: Theme.font-ui;
+                                font-size: 8px;
+                                font-weight: 700;
+                                letter-spacing: 0.4px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            width: 52px;
+                            text: line.scope;
+                            font-family: Theme.font-ui;
+                            font-size: 9px;
+                            letter-spacing: 0.4px;
+                            color: Theme.cmd-muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: line.text;
+                            font-family: Theme.font-mono;
+                            font-size: 11px;
+                            color: Theme.cmd-text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DeployStepRow inherits VerticalLayout {
+    in property <DeployStep> step: {
+        key: "",
+        number: "",
+        title: "",
+        detail: "",
+        state: "pending",
+    };
+
+    vertical-stretch: 0;
+    spacing: 5px;
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        EfTag {
+            text: root.step.number;
+            active: root.step.state == "running" || root.step.state == "failed";
+            opacity: root.step.state == "pending" || root.step.state == "skipped" ? 0.42 : 1;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.step.title;
+            font-family: Theme.font-ui;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        EfState {
+            text: root.step.state == "running" ? "进行中"
+                : root.step.state == "done" ? "完成"
+                : root.step.state == "failed" ? "失败"
+                : root.step.state == "skipped" ? "跳过"
+                : "等待";
+            kind: root.step.state == "running" ? StatusKind.active
+                : root.step.state == "done" ? StatusKind.done
+                : root.step.state == "failed" ? StatusKind.active
+                : StatusKind.off;
+        }
+    }
+
+    if root.step.detail != "": HorizontalLayout {
+        spacing: 0;
+
+        Rectangle {
+            width: 40px;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.step.detail;
+            font-family: Theme.font-text;
+            font-size: 10.5px;
+            color: Theme.ink-2;
+            wrap: word-wrap;
+            line-height-factor: 1.4;
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.rule;
+        opacity: 0.7;
+    }
+}
+
+export component PipelineNode inherits VerticalLayout {
+    in property <PipeNode> node: {
+        key: "",
+        number: "",
+        en: "",
+        zh: "",
+        state: "unknown",
+        detail: "",
+    };
+    in property <bool> last: false;
+
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    spacing: 7px;
+
+    HorizontalLayout {
+        spacing: 0;
+
+        Rectangle {
+            width: 30px;
+            height: 30px;
+            background: root.node.state == "ready" ? Theme.ink
+                : root.node.state == "active" || root.node.state == "warn" ? Theme.signal
+                : Theme.panel;
+            border-color: root.node.state == "missing" || root.node.state == "unknown" ? Theme.rule : transparent;
+            border-width: 1px;
+
+            Text {
+                text: root.node.number;
+                font-family: Theme.font-ui;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                color: root.node.state == "ready" ? Theme.panel
+                    : root.node.state == "active" || root.node.state == "warn" ? Theme.on-signal
+                    : Theme.ink-2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            y: 15px;
+            height: 1px;
+            horizontal-stretch: 1;
+            background: root.node.state == "ready" || root.node.state == "active" ? Theme.ink : Theme.rule;
+            opacity: root.last ? 0 : 1;
+        }
+    }
+
+    Eyebrow {
+        caption: root.node.en;
+    }
+
+    Text {
+        text: root.node.zh;
+        font-family: Theme.font-ui;
+        font-size: 13px;
+        font-weight: 700;
+        color: Theme.ink;
+    }
+
+    Text {
+        text: root.node.detail;
+        font-family: Theme.font-text;
+        font-size: 10.5px;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.35;
+        max-lines: 2;
+        overflow: elide;
+    }
+
+    EfState {
+        text: root.node.state == "ready" ? "就绪"
+            : root.node.state == "active" ? "运行中"
+            : root.node.state == "warn" ? "待处理"
+            : root.node.state == "missing" ? "未安装"
+            : "未知";
+        kind: root.node.state == "ready" ? StatusKind.idle
+            : root.node.state == "active" ? StatusKind.active
+            : root.node.state == "warn" ? StatusKind.active
+            : StatusKind.off;
+    }
+}

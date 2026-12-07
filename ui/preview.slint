@@ -1,0 +1,334 @@
+// 开发用预览：只用于 slint-viewer 截图与版式检查，不参与应用构建。
+// 用法：
+//   slint-viewer --project-root slint-project.json --load-data preview.json ui/preview.slint
+// load-data 里的 preview-page 选择页面（0–6），preview-dark 切换深色，
+// preview-dialog 打开 account / manage / persona / token / stop / logs / notice。
+import { AppState } from "state.slint";
+import { Theme } from "theme.slint";
+import { AppWindow } from "app-window.slint";
+import {
+    Activity,
+    ConfigRow,
+    DeployStep,
+    LogLine,
+    Metric,
+    PipeNode,
+} from "types.slint";
+
+export component PreviewWindow inherits AppWindow {
+    in property <int> preview-page: 0;
+    in property <bool> preview-dark: false;
+    in property <string> preview-dialog: "";
+
+    changed preview-page => { AppState.page = self.preview-page; }
+    changed preview-dark => { Theme.dark = self.preview-dark; }
+
+    changed preview-dialog => {
+        AppState.account-dialog-open = false;
+        AppState.account-manage-open = false;
+        AppState.persona-dialog-open = false;
+        AppState.token-dialog-open = false;
+        AppState.stop-confirm-open = false;
+        AppState.log-drawer-open = false;
+        AppState.model-terminal-open = false;
+        AppState.notice-open = false;
+
+        if (self.preview-dialog == "account") {
+            AppState.account-dialog-open = true;
+        }
+        if (self.preview-dialog == "manage") {
+            AppState.account-manage-open = true;
+        }
+        if (self.preview-dialog == "persona") {
+            AppState.persona-dialog-open = true;
+        }
+        if (self.preview-dialog == "token") {
+            AppState.token-dialog-open = true;
+        }
+        if (self.preview-dialog == "stop") {
+            AppState.stop-confirm-open = true;
+        }
+        if (self.preview-dialog == "logs") {
+            AppState.log-drawer-open = true;
+        }
+        if (self.preview-dialog == "model") {
+            AppState.model-terminal-open = true;
+        }
+        if (self.preview-dialog == "notice") {
+            AppState.notice-open = true;
+        }
+    }
+
+    init => {
+        Theme.dark = self.preview-dark;
+        AppState.page = self.preview-page;
+
+        AppState.server-running = true;
+        AppState.deployed = true;
+        AppState.server-dir = "/opt/Solvera-server-tool/agent-server";
+        AppState.server-dir-default = "/opt/Solvera-server-tool/agent-server";
+        AppState.server-dir-present = true;
+        AppState.deploy-version = "v0.6.0";
+        AppState.server-version = "v0.6.0";
+        AppState.server-endpoint = "http://127.0.0.1:8000";
+        AppState.server-host = "127.0.0.1";
+        AppState.server-port = "8000";
+        AppState.server-uptime = "03:42:18";
+        AppState.server-health = "ok";
+        AppState.data-dir = "/opt/Solvera-server-tool/agent-server/data";
+        AppState.model-provider = "openai";
+        AppState.model-terminal-title = "FLUX 权重下载";
+        AppState.model-terminal-state = "running";
+        AppState.model-terminal-running = true;
+        AppState.model-terminal-output = "$ python solvera.py download-image-model\n\nFetching 10 files:  30%|███       | 3/10 [00:02<00:06,  1.11it/s]\nReconstructing (incomplete total...):  40%|███▉      | 10.9MB / 27.6MB\nDownloading bytes: ███▉      | 10.9MB\n下载仍在进行中……";
+
+        AppState.deploy-uv-present = true;
+        AppState.deploy-uv-detail = "/opt/Solvera-server-tool/agent-server/uv";
+        AppState.deploy-model-provider = "openai";
+        AppState.deploy-llm-base-url = "https://api.deepseek.com";
+        AppState.deploy-llm-model = "deepseek-v4-pro";
+        AppState.deploy-account = "alice";
+        AppState.deploy-host = "127.0.0.1";
+        AppState.deploy-port = "8000";
+        AppState.deploy-running = true;
+        AppState.deploy-progress = 0.57;
+        AppState.deploy-progress-known = true;
+        AppState.deploy-current-step = "安装可选组件";
+        AppState.deploy-elapsed = "已运行 06:12";
+        AppState.deploy-steps = [
+            {
+                key: "env",
+                number: "01",
+                title: "检查系统环境",
+                detail: "uv 已找到 │ 服务器目录可写 │ 磁盘可用",
+                state: "done"
+            },
+            {
+                key: "venv",
+                number: "02",
+                title: "创建虚拟环境",
+                detail: "uv venv .venv --python 3.12 完成",
+                state: "done"
+            },
+            {
+                key: "deps",
+                number: "03",
+                title: "安装核心依赖",
+                detail: "uv pip install -r requirements.txt 完成",
+                state: "done"
+            },
+            {
+                key: "optional",
+                number: "04",
+                title: "安装可选组件",
+                detail: "正在安装 requirements-images.txt",
+                state: "running"
+            },
+            { key: "envfile", number: "05", title: "写入 .env", detail: "", state: "pending" },
+            { key: "verify", number: "06", title: "验证部署", detail: "", state: "pending" },
+            { key: "serve", number: "07", title: "启动服务", detail: "", state: "pending" },
+        ];
+
+        AppState.users = [
+            { id: "usr_8a1f0c2e7b9d4a51", name: "alice", created: "2026.12.05 12:04" },
+            { id: "usr_2f7c9b1e4d8a6350", name: "bob", created: "2026.12.04 18:22" },
+            { id: "usr_5d3e8a0b6c2f4179", name: "demo", created: "2026.12.01 09:15" },
+        ];
+        AppState.selected-user-id = "usr_8a1f0c2e7b9d4a51";
+        AppState.selected-user-name = "alice";
+        AppState.personas = [
+            {
+                id: "per_01a2b3c4d5e6f708",
+                user-id: "usr_8a1f0c2e7b9d4a51",
+                name: "小满",
+                revision: 3,
+                updated: "2026.12.05 12:30"
+            },
+            {
+                id: "per_11c2d3e4f5a6b708",
+                user-id: "usr_8a1f0c2e7b9d4a51",
+                name: "工程师",
+                revision: 2,
+                updated: "2026.12.03 20:12"
+            },
+            {
+                id: "per_22d3e4f5a6b7c809",
+                user-id: "usr_8a1f0c2e7b9d4a51",
+                name: "夜班助手",
+                revision: 1,
+                updated: "2026.12.01 09:42"
+            },
+        ];
+
+        AppState.image.provider = "flux";
+        AppState.image.device = "cpu";
+        AppState.image.dtype = "bf16";
+        AppState.image.timeout = "1800";
+        AppState.image.model-path = "/opt/Solvera-server-tool/agent-server/.cache/flux";
+        AppState.image.python = "/opt/Solvera-server-tool/agent-server/.venv/bin/python";
+        AppState.image-form-provider = "flux";
+        AppState.image-form-device = "cpu";
+        AppState.image-form-dtype = "bf16";
+        AppState.image-model.state = "ready";
+        AppState.image-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/flux";
+        AppState.image-model.detail = "4 个 safetensors 文件 │ 12.4 GB";
+
+        AppState.voice.provider = "local";
+        AppState.voice.asr-device = "cpu";
+        AppState.voice.tts-device = "cpu";
+        AppState.voice.reference-enabled = true;
+        AppState.voice.timeout = "300";
+        AppState.voice.python = "/opt/Solvera-server-tool/agent-server/.venv/bin/python";
+        AppState.voice-form-provider = "local";
+        AppState.voice-form-asr-device = "cpu";
+        AppState.voice-form-tts-device = "cpu";
+        AppState.voice-form-reference = true;
+        AppState.asr-model.state = "ready";
+        AppState.asr-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/voice-models/faster-whisper-large-v3-turbo-ct2";
+        AppState.asr-model.detail = "CT2 │ 1.6 GB";
+        AppState.tts-model.state = "ready";
+        AppState.tts-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/voice-models/OmniVoice";
+        AppState.tts-model.detail = "OmniVoice │ 2.8 GB";
+
+        AppState.memory-model.state = "ready";
+        AppState.memory-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/memory-embeddings";
+        AppState.memory-model.detail = "BAAI/bge-small-zh-v1.5";
+
+        AppState.config-form-provider = "openai";
+        AppState.config-form-base-url = "https://api.deepseek.com";
+        AppState.config-form-model = "deepseek-v4-pro";
+        AppState.config-form-host = "127.0.0.1";
+        AppState.config-form-port = "8000";
+        AppState.config-form-data-dir = "/opt/Solvera-server-tool/agent-server/data";
+        AppState.config-checked = true;
+        AppState.last-check = "2026.12.05 12:04 │ solvera.py check";
+        AppState.config-rows = [
+            { label: "MODEL_PROVIDER", value: "openai", alert: false },
+            { label: "LLM_BASE_URL", value: "https://api.deepseek.com", alert: false },
+            { label: "LLM_MODEL", value: "deepseek-v4-pro", alert: false },
+            { label: "LLM_API_KEY", value: "已配置", alert: false },
+            { label: "SERVER_HOST", value: "127.0.0.1", alert: false },
+            { label: "SERVER_PORT", value: "8000", alert: false },
+            {
+                label: "AGENT_DATA_DIR",
+                value: "/opt/Solvera-server-tool/agent-server/data",
+                alert: false
+            },
+            { label: "IMAGE_PROVIDER", value: "flux", alert: false },
+            { label: "VOICE_PROVIDER", value: "local", alert: false },
+            { label: "VOICE_REFERENCE_ENABLED", value: "1", alert: false },
+            { label: "底层检查", value: "配置有效", alert: false },
+        ];
+
+        AppState.metrics = [
+            { label: "账号", en: "ACCOUNTS", value: "3", unit: "个", alert: false },
+            { label: "角色", en: "PERSONAS", value: "5", unit: "个", alert: false },
+            { label: "本地模型", en: "MODELS", value: "4", unit: "/ 4", alert: false },
+            { label: "待处理", en: "PENDING", value: "1", unit: "项", alert: true },
+        ];
+
+        AppState.pipeline = [
+            {
+                key: "source",
+                number: "01",
+                en: "SOURCE",
+                zh: "源码",
+                state: "ready",
+                detail: "/opt/Solvera-server-tool/agent-server │ v0.6.0"
+            },
+            {
+                key: "runtime",
+                number: "02",
+                en: "RUNTIME",
+                zh: "运行环境",
+                state: "ready",
+                detail: "uv │ .venv"
+            },
+            {
+                key: "core",
+                number: "03",
+                en: "CORE",
+                zh: "核心服务",
+                state: "active",
+                detail: "单进程 Uvicorn │ 8000"
+            },
+            {
+                key: "memory",
+                number: "04",
+                en: "MEMORY",
+                zh: "记忆门控",
+                state: "ready",
+                detail: "BGE 参考缓存已预热"
+            },
+            {
+                key: "image",
+                number: "05",
+                en: "IMAGE",
+                zh: "图像",
+                state: "ready",
+                detail: "FLUX CPU │ BF16"
+            },
+            {
+                key: "voice",
+                number: "06",
+                en: "VOICE",
+                zh: "语音",
+                state: "ready",
+                detail: "OmniVoice │ 本地就绪"
+            },
+        ];
+
+        AppState.activities = [
+            { time: "12:04:51", tag: "OK", text: "服务已启动：http://127.0.0.1:8000" },
+            { time: "11:58:12", tag: "INFO", text: "为账号 alice 签发了新令牌" },
+            {
+                time: "11:32:08",
+                tag: "OK",
+                text: "FLUX 权重检查通过（随 agent-server 预置）"
+            },
+            { time: "10:20:44", tag: "OK", text: "BGE 记忆门控权重已就绪" },
+            { time: "09:15:02", tag: "INFO", text: "部署验证通过：uv / .venv" },
+        ];
+
+        AppState.logs = [
+            {
+                time: "12:06:02",
+                scope: "DEPLOY",
+                level: "INFO",
+                text: "正在安装可选组件依赖（图像 / 语音）"
+            },
+            {
+                time: "12:04:51",
+                scope: "SYSTEM",
+                level: "OK",
+                text: "服务已启动：http://127.0.0.1:8000"
+            },
+            { time: "12:04:35", scope: "IMAGE", level: "OK", text: "FLUX 权重检查通过" },
+            { time: "12:04:12", scope: "VOICE", level: "OK", text: "OmniVoice 权重检查通过" },
+            { time: "12:03:40", scope: "MODEL", level: "OK", text: "Faster Whisper 快照完整" },
+            { time: "12:02:11", scope: "DEPLOY", level: "OK", text: "核心依赖安装完成" },
+            {
+                time: "12:01:08",
+                scope: "DEPLOY",
+                level: "INFO",
+                text: "创建虚拟环境 /opt/solvera/.venv"
+            },
+        ];
+
+        AppState.token-dialog-user = "alice";
+        AppState.token-dialog-kind = "created";
+        AppState.token-dialog-value = "svr_7eb0b1f9c2d84a52b7cb1e5f0a3f61d9e2ac75e4";
+        AppState.account-manage-id = "usr_8a1f0c2e7b9d4a51";
+        AppState.account-manage-name = "alice";
+        AppState.account-manage-created = "2026.12.05 12:04";
+        AppState.account-token-user-id = "usr_8a1f0c2e7b9d4a51";
+        AppState.account-token-value = "svr_7eb0b1f9c2d84a52b7cb1e5f0a3f61d9e2ac75e4";
+        AppState.persona-form-account-id = "usr_8a1f0c2e7b9d4a51";
+        AppState.persona-form-account-name = "alice";
+        AppState.persona-form-name = "小满";
+        AppState.persona-form-core = "你是小满，请用自然、清晰、尊重用户边界的方式陪伴和协助用户。";
+        AppState.notice-title = "图像配置未生效";
+        AppState.notice-text = "配置已写入部署目录的 .env。请重启服务器后再检查。";
+        AppState.notice-kind = "warn";
+    }
+}

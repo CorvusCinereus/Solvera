@@ -1,24 +1,24 @@
-// 模态层与关闭键：设置、首次运行和确认框共用。
+// 模态层、令牌窗口、账号/角色表单、停止确认、运行日志抽屉与顶部提示。
 import { Theme } from "../theme.slint";
-import { CutCorner } from "../types.slint";
-import { CutBox } from "surfaces.slint";
-import { Eyebrow } from "text.slint";
+import { CutCorner, StatusKind } from "../types.slint";
 
-export component CloseButton inherits Rectangle {
+import { AppState } from "../state.slint";
+import { CutBox } from "surfaces.slint";
+import { EfButton, EfTextField, EfState } from "controls.slint";
+import { EfNotice, Eyebrow, FieldText, MonoText, PairTitle } from "text.slint";
+import { LogConsole } from "data.slint";
+
+component CloseButton inherits Rectangle {
     callback clicked();
 
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     background: transparent;
 
     CutBox {
         fill: ta.has-hover ? Theme.signal : Theme.chip;
         cut: 6px;
         corner: CutCorner.br;
-        animate fill {
-            duration: Theme.press;
-            easing: Theme.ease;
-        }
     }
 
     Text {
@@ -28,7 +28,7 @@ export component CloseButton inherits Rectangle {
         width: parent.width - 5px;
         height: parent.height;
         font-family: Theme.font-ui;
-        font-size: Theme.fs-heading;
+        font-size: 17px;
         font-weight: 600;
         color: Theme.ink;
         horizontal-alignment: center;
@@ -71,12 +71,11 @@ export component CloseButton inherits Rectangle {
     }
 }
 
-// 所有对话框共用的底：遮罩、居中面板、顶部墨色页签、眉标标题、关闭键。
+// 所有对话框共用的底：遮罩、居中切角面板、眉标标题、关闭键。
 export component DialogShell inherits Rectangle {
     in property <bool> open: false;
     in property <string> en: "";
     in property <string> zh: "";
-    in property <string> note: "";
     in property <length> dialog-width: 560px;
     callback close();
 
@@ -105,6 +104,21 @@ export component DialogShell inherits Rectangle {
         clicked => { root.close(); }
     }
 
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        width: 0;
+        height: 0;
+        key-pressed(event) => {
+            reject
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            focus-scope.focus();
+        }
+    }
+
     panel := Rectangle {
         x: (parent.width - root.dialog-width) / 2;
         y: Math.max(24px, (parent.height - self.height) / 2);
@@ -117,7 +131,7 @@ export component DialogShell inherits Rectangle {
         Rectangle {
             x: 0;
             y: 0;
-            width: 64px;
+            width: 56px;
             height: 5px;
             background: Theme.ink;
         }
@@ -147,7 +161,7 @@ export component DialogShell inherits Rectangle {
                     Text {
                         text: root.zh;
                         font-family: Theme.font-ui;
-                        font-size: Theme.fs-title;
+                        font-size: 24px;
                         font-weight: 800;
                         color: Theme.ink;
                     }
@@ -158,12 +172,527 @@ export component DialogShell inherits Rectangle {
                 }
             }
 
-            if root.note != "": Text {
-                text: root.note;
-                font-family: Theme.font-ui;
-                font-size: Theme.fs-field;
-                color: Theme.ink-2;
-                overflow: elide;
+            Rectangle {
+                height: 1px;
+                background: Theme.rule;
+            }
+
+            @children
+        }
+    }
+}
+
+// 只显示固定圆点的令牌条。真实值不出现在 Text 中，复制由父级按钮完成。
+component TokenMask inherits Rectangle {
+    in property <string> value: "";
+    in property <string> empty-text: "本次会话没有可复制的令牌";
+
+    height: 54px;
+    background: Theme.cmd;
+    clip: true;
+
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            width: row.width - 28px - 12px - 58px;
+            text: root.value == "" ? root.empty-text : "••••••••••••••••••••••••";
+            font-family: root.value == "" ? Theme.font-text : Theme.font-mono;
+            font-size: root.value == "" ? 11px : 15px;
+            letter-spacing: root.value == "" ? 0px : 2px;
+            color: Theme.cmd-text;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.value != "": Text {
+            width: 58px;
+            text: "HIDDEN";
+            font-family: Theme.font-ui;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 1.2px;
+            color: Theme.cmd-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AccountDialog inherits DialogShell {
+    en: "NEW ACCOUNT";
+    zh: "创建账号";
+    dialog-width: 520px;
+
+    Text {
+        text: "新账号会自动获得「温和」「直接」两个示例角色。创建成功后，服务器只输出一次令牌。";
+        font-family: Theme.font-text;
+        font-size: 12px;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.5;
+    }
+
+    EfTextField {
+        label: "用户名";
+        placeholder: "例如 alice";
+        hint: "1–100 个字符。同名再次创建只会签发新令牌，不会重置角色与记忆。";
+        text <=> AppState.account-form-name;
+        accepted => {
+            if (AppState.account-form-name != "" && !AppState.account-create-busy) {
+                AppState.create-user(AppState.account-form-name);
+            }
+        }
+    }
+
+    EfNotice {
+        text: "数据库只保存令牌哈希。令牌在本次会话内可在账号管理中复制，关闭应用后无法恢复。";
+        flag: "仅本次";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        EfButton {
+            text: "取消";
+            clicked => { root.close(); }
+        }
+
+        EfButton {
+            text: "创建账号";
+            kind: primary;
+            busy: AppState.account-create-busy;
+            disabled: AppState.account-create-busy || AppState.account-form-name == "";
+            clicked => { AppState.create-user(AppState.account-form-name); }
+        }
+    }
+}
+
+export component TokenDialog inherits DialogShell {
+    en: "TOKEN";
+    zh: "账号令牌";
+    dialog-width: 600px;
+
+    private property <bool> copied: false;
+
+    Timer {
+        interval: 1400ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        FieldText {
+            text: "账号";
+        }
+
+        Text {
+            text: AppState.token-dialog-user;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            font-weight: 700;
+            color: Theme.ink;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        EfState {
+            text: AppState.token-dialog-kind == "issued" ? "已签发新令牌" : "账号已创建";
+            kind: StatusKind.done;
+        }
+    }
+
+    TokenMask {
+        value: AppState.token-dialog-value;
+        empty-text: "等待服务器返回令牌";
+    }
+
+    Text {
+        text: "令牌以密码格式显示；请使用下方按钮复制，不要截图或明文保存。";
+        font-family: Theme.font-text;
+        font-size: 11px;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.45;
+    }
+
+    EfNotice {
+        text: "数据库只保存令牌哈希。令牌在本次会话内可在账号管理中复制，关闭应用后无法恢复。";
+        flag: "仅本次";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        EfButton {
+            text: root.copied ? "已复制" : "复制令牌";
+            kind: primary;
+            disabled: AppState.token-dialog-value == "";
+            clicked => {
+                AppState.copy-text(AppState.token-dialog-value);
+                root.copied = true;
+            }
+        }
+
+        EfButton {
+            text: "我已保存";
+            clicked => { root.close(); }
+        }
+    }
+}
+
+export component AccountManageDialog inherits DialogShell {
+    en: "ACCOUNT";
+    zh: "管理账号";
+    dialog-width: 620px;
+
+    private property <string> account-token:
+        AppState.account-token-user-id == AppState.account-manage-id
+        ? AppState.account-token-value
+        : "";
+    private property <bool> has-token: account-token != "";
+    private property <bool> copied: false;
+
+    Timer {
+        interval: 1400ms;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        FieldText {
+            width: 72px;
+            text: "NAME";
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: AppState.account-manage-name;
+            font-family: Theme.font-ui;
+            font-size: 16px;
+            font-weight: 700;
+            color: Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        EfState {
+            text: root.has-token ? "TOKEN READY" : "NO SESSION TOKEN";
+            kind: root.has-token ? StatusKind.done : StatusKind.idle;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        FieldText {
+            width: 72px;
+            text: "USER ID";
+        }
+
+        MonoText {
+            horizontal-stretch: 1;
+            text: AppState.account-manage-id;
+            font-size: 11px;
+            color: Theme.ink;
+        }
+
+        EfButton {
+            text: "复制";
+            small: true;
+            clicked => { AppState.copy-text(AppState.account-manage-id); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        FieldText {
+            width: 72px;
+            text: "CREATED";
+        }
+
+        FieldText {
+            text: AppState.account-manage-created;
+            color: Theme.ink;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.rule;
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        FieldText {
+            text: "TOKEN";
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: "本次会话令牌";
+            font-family: Theme.font-ui;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.ink;
+            vertical-alignment: center;
+        }
+
+        FieldText {
+            text: "只保留在内存中";
+        }
+    }
+
+    TokenMask {
+        value: root.account-token;
+        empty-text: "本次会话没有这个账号的令牌";
+    }
+
+    Text {
+        text: "令牌在创建或签发时由服务器返回，界面只保留最近一次；退出应用即丢失。数据库只保存哈希。";
+        font-family: Theme.font-text;
+        font-size: 11px;
+        color: Theme.ink-2;
+        wrap: word-wrap;
+        line-height-factor: 1.45;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+
+        EfButton {
+            text: "签发新令牌";
+            kind: primary;
+            disabled: AppState.account-manage-id == "";
+            busy: AppState.account-token-busy;
+            clicked => { AppState.issue-token(AppState.account-manage-id); }
+        }
+
+        EfButton {
+            text: root.copied ? "已复制" : "复制令牌";
+            disabled: !root.has-token || AppState.account-token-busy;
+            clicked => {
+                AppState.copy-text(root.account-token);
+                root.copied = true;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        EfButton {
+            text: "查看角色";
+            disabled: AppState.account-manage-id == "";
+            clicked => {
+                AppState.selected-user-id = AppState.account-manage-id;
+                AppState.selected-user-name = AppState.account-manage-name;
+                AppState.select-account(AppState.account-manage-id);
+                AppState.page = 3;
+                root.close();
+            }
+        }
+
+        EfButton {
+            text: "关闭";
+            clicked => { root.close(); }
+        }
+    }
+}
+
+export component PersonaDialog inherits DialogShell {
+    en: "NEW PERSONA";
+    zh: "创建角色";
+    dialog-width: 620px;
+
+    EfTextField {
+        label: "账号";
+        text <=> AppState.persona-form-account-name;
+        disabled: true;
+    }
+
+    EfTextField {
+        label: "角色名";
+        placeholder: "例如 小满";
+        hint: "1–100 个字符。";
+        text <=> AppState.persona-form-name;
+    }
+
+    EfTextField {
+        label: "角色设定";
+        placeholder: "留空使用通用默认设定，例如：你是{name}，请用自然、清晰、尊重用户边界的方式陪伴和协助用户。";
+        hint: "1–8000 个字符。也可以从 UTF-8 文本文件读取。";
+        multiline: true;
+        browsable: true;
+        browse-label: "读文件";
+        text <=> AppState.persona-form-core;
+        browse-clicked => { AppState.choose-persona-core-file(); }
+    }
+
+    if AppState.persona-form-error != "": EfNotice {
+        text: AppState.persona-form-error;
+        flag: "出错";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        EfButton {
+            text: "取消";
+            clicked => { root.close(); }
+        }
+
+        EfButton {
+            text: "创建角色";
+            kind: primary;
+            busy: AppState.persona-create-busy;
+            disabled: AppState.persona-create-busy || AppState.persona-form-name == "";
+            clicked => {
+                AppState.create-persona(
+                    AppState.persona-form-account-id,
+                    AppState.persona-form-name,
+                    AppState.persona-form-core);
+            }
+        }
+    }
+}
+
+export component StopConfirmDialog inherits DialogShell {
+    en: "CONFIRM";
+    zh: "停止服务";
+    dialog-width: 500px;
+
+    Text {
+        text: "停止后，正在连接的服务会断开，客户端需要重新连接。账号、角色和记忆仍保存在 data 目录里。";
+        font-family: Theme.font-text;
+        font-size: 13px;
+        color: Theme.ink;
+        wrap: word-wrap;
+        line-height-factor: 1.55;
+    }
+
+    EfNotice {
+        text: "同一数据目录只允许一个服务进程。停止完成前不要启动第二份服务。";
+        flag: "注意";
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        EfButton {
+            text: "取消";
+            kind: primary;
+            clicked => { root.close(); }
+        }
+
+        EfButton {
+            text: "停止服务";
+            busy: AppState.server-busy;
+            disabled: AppState.server-busy;
+            clicked => {
+                AppState.stop-confirm-open = false;
+                AppState.server-stop();
+            }
+        }
+    }
+}
+
+export component LogDrawer inherits Rectangle {
+    in property <bool> open: false;
+    callback close();
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    visible: root.open || root.opacity > 0.01;
+    opacity: root.open ? 1 : 0;
+    animate opacity {
+        duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+        easing: root.open ? Theme.snap : Theme.mech;
+    }
+    background: transparent;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.scrim;
+    }
+
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.open;
+        clicked => { root.close(); }
+    }
+
+    panel := Rectangle {
+        x: root.open ? parent.width - self.width : parent.width;
+        width: Math.min(560px, parent.width - 80px);
+        height: parent.height;
+        background: Theme.panel;
+        border-color: Theme.ink;
+        border-width: 1px;
+        animate x {
+            duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+            easing: root.open ? Theme.snap : Theme.mech;
+        }
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        VerticalLayout {
+            Rectangle {
+                height: 64px;
+                background: Theme.panel;
+
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 12px;
+
+                    PairTitle {
+                        en: "ACTIVITY";
+                        zh: "运行日志";
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "\{AppState.logs.length} 条 │ 最新在前";
+                        font-family: Theme.font-ui;
+                        font-size: 10px;
+                        color: Theme.ink-2;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    CloseButton {
+                        clicked => { root.close(); }
+                    }
+                }
             }
 
             Rectangle {
@@ -171,7 +700,287 @@ export component DialogShell inherits Rectangle {
                 background: Theme.rule;
             }
 
-            @children
+            LogConsole {
+                width: parent.width;
+                console-height: Math.max(200px, panel.height - 66px);
+                lines: AppState.logs;
+                en: "ACTIVITY LOG";
+                zh: "全部记录";
+                show-actions: true;
+            }
+        }
+    }
+}
+
+// 模型终端：命令按钮 + 黑底终端输出，替代分散的下载按钮和进度条。
+export component ModelTerminalDialog inherits Rectangle {
+    in property <bool> open: false;
+    callback close();
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    visible: root.open || root.opacity > 0.01;
+    opacity: root.open ? 1 : 0;
+    animate opacity {
+        duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+        easing: root.open ? Theme.snap : Theme.mech;
+    }
+    background: transparent;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.scrim;
+    }
+
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.open;
+        clicked => { root.close(); }
+    }
+
+    panel := Rectangle {
+        width: Math.min(880px, parent.width - 80px);
+        height: Math.min(600px, parent.height - 80px);
+        x: (parent.width - self.width) / 2;
+        y: root.open ? (parent.height - self.height) / 2 : parent.height;
+        background: Theme.panel;
+        border-color: Theme.ink;
+        border-width: 1px;
+        animate y {
+            duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+            easing: root.open ? Theme.snap : Theme.mech;
+        }
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        VerticalLayout {
+            Rectangle {
+                height: 58px;
+                background: Theme.panel;
+
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 12px;
+                    spacing: 12px;
+
+                    PairTitle {
+                        en: "MODEL";
+                        zh: "模型终端";
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.model-terminal-title == ""
+                            ? "下载 / 预热本地权重"
+                            : AppState.model-terminal-title;
+                        font-family: Theme.font-text;
+                        font-size: 11px;
+                        color: Theme.ink-2;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    EfState {
+                        text: AppState.model-terminal-state == "running" ? "进行中"
+                            : AppState.model-terminal-state == "ok" ? "完成"
+                            : AppState.model-terminal-state == "error" ? "失败"
+                            : AppState.model-terminal-state == "cancelled" ? "已取消"
+                            : "待命";
+                        kind: AppState.model-terminal-state == "running" ? StatusKind.active
+                            : AppState.model-terminal-state == "ok" ? StatusKind.done
+                            : AppState.model-terminal-state == "error" ? StatusKind.active
+                            : StatusKind.off;
+                    }
+
+                    CloseButton {
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.rule;
+            }
+
+            VerticalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                padding-top: 12px;
+                padding-bottom: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    EfButton {
+                        text: "FLUX 权重";
+                        small: true;
+                        disabled: AppState.model-terminal-running;
+                        clicked => { AppState.model-terminal-run("image"); }
+                    }
+
+                    EfButton {
+                        text: "语音 ASR";
+                        small: true;
+                        disabled: AppState.model-terminal-running;
+                        clicked => { AppState.model-terminal-run("asr"); }
+                    }
+
+                    EfButton {
+                        text: "语音 TTS";
+                        small: true;
+                        disabled: AppState.model-terminal-running;
+                        clicked => { AppState.model-terminal-run("tts"); }
+                    }
+
+                    EfButton {
+                        text: "语音全部";
+                        small: true;
+                        disabled: AppState.model-terminal-running;
+                        clicked => { AppState.model-terminal-run("both"); }
+                    }
+
+                    EfButton {
+                        text: "BGE 门控";
+                        small: true;
+                        disabled: AppState.model-terminal-running;
+                        clicked => { AppState.model-terminal-run("memory"); }
+                    }
+
+                    if AppState.model-terminal-running: EfButton {
+                        text: "取消";
+                        kind: danger;
+                        small: true;
+                        clicked => { AppState.model-terminal-cancel(); }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.cmd;
+                    border-color: Theme.ink;
+                    border-width: 1px;
+                    clip: true;
+
+                    Text {
+                        x: 14px;
+                        y: 12px;
+                        width: parent.width - 28px;
+                        height: parent.height - 24px;
+                        text: AppState.model-terminal-output == ""
+                            ? "$ 选择上方命令开始；下载日志会实时显示在这里。"
+                            : AppState.model-terminal-output;
+                        font-family: Theme.font-mono;
+                        font-size: 11px;
+                        color: Theme.cmd-text;
+                        wrap: word-wrap;
+                        line-height-factor: 1.45;
+                        vertical-alignment: bottom;
+                    }
+                }
+
+                Text {
+                    text: "下载不加载模型，不修改 .env；遵循 .venv 中的 HF_TOKEN / HF_ENDPOINT。关闭窗口不会中断，取消请点「取消」。";
+                    font-family: Theme.font-text;
+                    font-size: 10px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.4;
+                }
+            }
+        }
+    }
+}
+
+// 顶部轻提示：白底、黄色小旗，不用红色。手动关闭，错误不会自动消失。
+export component NoticeBar inherits Rectangle {
+    in property <bool> open: false;
+    callback close();
+
+    in property <length> host-width: 0px;
+    x: root.open ? root.host-width - self.width - 24px : root.host-width - 8px;
+    y: 88px;
+    width: 540px;
+    height: bar.preferred-height;
+    background: Theme.panel;
+    border-color: Theme.ink;
+    border-width: 1px;
+    visible: root.open || root.opacity > 0.01;
+    opacity: root.open ? 1 : 0;
+    animate x {
+        duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+        easing: root.open ? Theme.snap : Theme.mech;
+    }
+    animate opacity {
+        duration: root.open ? Theme.dialog-in : Theme.dialog-out;
+        easing: root.open ? Theme.snap : Theme.mech;
+    }
+
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    bar := HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Rectangle {
+            width: 46px;
+            height: 22px;
+            background: Theme.signal;
+
+            Text {
+                text: AppState.notice-kind == "error" ? "出错"
+                    : AppState.notice-kind == "warn" ? "注意"
+                    : AppState.notice-kind == "ok" ? "完成"
+                    : "提示";
+                color: Theme.on-signal;
+                font-family: Theme.font-ui;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+
+            Text {
+                text: AppState.notice-title;
+                font-family: Theme.font-ui;
+                font-size: 12px;
+                font-weight: 700;
+                color: Theme.ink;
+            }
+
+            Text {
+                text: AppState.notice-text;
+                font-family: Theme.font-text;
+                font-size: 11px;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                line-height-factor: 1.45;
+            }
+        }
+
+        CloseButton {
+            clicked => { root.close(); }
         }
     }
 }

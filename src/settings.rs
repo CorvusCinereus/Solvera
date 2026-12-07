@@ -1,476 +1,234 @@
-// SPDX-FileCopyrightText: 2026 CorvusCinereus <kamenrider2024@163.com>
-// SPDX-FileCopyrightText: 2026 Vik0919 <3284468288@qq.com>
-// SPDX-FileCopyrightText: 2026 C2059196529 <2059196529@qq.com>
-// SPDX-License-Identifier: GPL-3.0-only
+use std::fs;
+use std::path::{Path, PathBuf};
 
-//! Settings callbacks: font size, server credentials and persona editing.
+use serde_json::{Map, Value};
 
-use std::rc::Rc;
+#[derive(Clone, Debug)]
+pub struct AppSettings {
+    pub server_dir: String,
+    pub host: String,
+    pub port: String,
+    pub install_memory: bool,
+    pub install_image: bool,
+    pub install_voice: bool,
+    pub start_after: bool,
+    pub page: i32,
+    pub dark: bool,
+    pub reduced_motion: bool,
+}
 
-use slint::{ComponentHandle, SharedString};
-
-use crate::{
-    AppConfigManager, MediaStore, PersonaStore, ServerStore, SessionStore, Solvera,
-    api::ApiClient,
-    config::{
-        normalize_image_dimension, normalize_voice_speed, voice_preset_from_index,
-        voice_preset_index,
-    },
-    session,
-};
-
-const DEFAULT_CORE: &str = "你是一个乐于助人的角色。";
-
-impl Solvera {
-    pub(crate) fn bind_settings_callbacks(this: Rc<Self>) {
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<AppConfigManager>()
-                .on_save_font_size(move |font_size| {
-                    if let Some(this) = weak.upgrade() {
-                        this.save_font_size(font_size);
-                    }
-                });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<AppConfigManager>()
-                .on_save_appearance(move |dark_theme, reduced_motion| {
-                    if let Some(this) = weak.upgrade() {
-                        this.save_appearance(dark_theme, reduced_motion);
-                    }
-                });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui.global::<ServerStore>().on_save(move |url, token| {
-                if let Some(this) = weak.upgrade() {
-                    Solvera::save_server(&this, url.to_string(), token.to_string());
-                }
-            });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui.global::<ServerStore>().on_test(move |url, token| {
-                if let Some(this) = weak.upgrade() {
-                    this.test_server(url.to_string(), token.to_string());
-                }
-            });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui.global::<ServerStore>().on_copy_token(move || {
-                if let Some(this) = weak.upgrade() {
-                    this.copy_token();
-                }
-            });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<PersonaStore>()
-                .on_select_persona(move |persona_id| {
-                    if let Some(this) = weak.upgrade() {
-                        session::select_persona(&this, persona_id.to_string());
-                    }
-                });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<PersonaStore>()
-                .on_refresh_personas(move || {
-                    if let Some(this) = weak.upgrade() {
-                        Self::bootstrap(&this);
-                    }
-                });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<PersonaStore>()
-                .on_save_persona(move |id, name, core, revision| {
-                    if let Some(this) = weak.upgrade() {
-                        this.save_persona(
-                            id.to_string(),
-                            name.to_string(),
-                            core.to_string(),
-                            revision,
-                        );
-                    }
-                });
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<PersonaStore>()
-                .on_create_persona(move |name, core| {
-                    if let Some(this) = weak.upgrade() {
-                        this.create_persona(name.to_string(), core.to_string());
-                    }
-                });
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            server_dir: String::new(),
+            host: "127.0.0.1".to_string(),
+            port: "8000".to_string(),
+            install_memory: true,
+            install_image: false,
+            install_voice: false,
+            start_after: true,
+            page: 0,
+            dark: false,
+            reduced_motion: false,
         }
     }
+}
 
-    pub(crate) fn bind_media_callbacks(this: Rc<Self>) {
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui.global::<MediaStore>().on_save_image_settings(
-                move |width, height, allow_tool| {
-                    if let Some(this) = weak.upgrade() {
-                        this.save_image_settings(width, height, allow_tool);
-                    }
-                },
-            );
-        }
+#[derive(Clone, Debug)]
+pub struct SettingsStore {
+    path: PathBuf,
+}
 
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui.global::<MediaStore>().on_save_voice_settings(
-                move |auto_play, preset_index, speed_percent| {
-                    if let Some(this) = weak.upgrade() {
-                        this.save_voice_settings(auto_play, preset_index, speed_percent);
-                    }
-                },
-            );
-        }
-
-        {
-            let weak = Rc::downgrade(&this);
-            this.ui
-                .global::<MediaStore>()
-                .on_refresh_capabilities(move || {
-                    if let Some(this) = weak.upgrade() {
-                        this.refresh_media_capabilities();
-                    }
-                });
-        }
-    }
-
-    fn save_image_settings(&self, width: i32, height: i32, allow_tool: bool) {
-        let width = normalize_image_dimension(width.max(0) as u32);
-        let height = normalize_image_dimension(height.max(0) as u32);
-
-        let save_result = self
-            .store
-            .lock()
-            .map_err(|_| "本地配置当前不可用。".to_string())
-            .and_then(|store| {
-                store
-                    .save_image_settings(width, height, allow_tool)
-                    .map_err(|error| error.to_string())
-            });
-
-        match save_result {
-            Ok(()) => {
-                let media = self.ui.global::<MediaStore>();
-                media.set_image_width(width as i32);
-                media.set_image_height(height as i32);
-                media.set_image_allow_tool(allow_tool);
-                self.show_message("information", "图片生成设置已保存。");
-            }
-            Err(error) => self.show_message("error", format!("保存图片设置失败: {error}")),
-        }
-    }
-
-    fn save_voice_settings(&self, auto_play: bool, preset_index: i32, speed_percent: i32) {
-        let preset = voice_preset_from_index(preset_index).to_string();
-        let speed = normalize_voice_speed(speed_percent.clamp(75, 150) as f32 / 100.0);
-
-        let save_result = self
-            .store
-            .lock()
-            .map_err(|_| "本地配置当前不可用。".to_string())
-            .and_then(|store| {
-                store
-                    .save_voice_settings(auto_play, &preset, speed)
-                    .map_err(|error| error.to_string())
-            });
-
-        match save_result {
-            Ok(()) => {
-                let media = self.ui.global::<MediaStore>();
-                media.set_voice_auto_play(auto_play);
-                media.set_voice_preset_index(voice_preset_index(&preset));
-                media.set_voice_speed_percent((speed * 100.0).round() as i32);
-                self.show_message("information", "语音生成设置已保存。");
-            }
-            Err(error) => self.show_message("error", format!("保存语音设置失败: {error}")),
-        }
-    }
-
-    fn refresh_media_capabilities(&self) {
-        let client = self.api();
-        let ui = self.ui.as_weak();
-
-        self.ui.global::<MediaStore>().set_busy(true);
-
-        self.runtime.spawn(async move {
-            let image = client.image_capabilities().await.ok();
-            let voice = client.voice_capabilities().await.ok();
-
-            let _ = ui.upgrade_in_event_loop(move |ui| {
-                ui.global::<MediaStore>().set_busy(false);
-                session::apply_media_capabilities(&ui, image.as_ref(), voice.as_ref());
-            });
-        });
-    }
-
-    fn save_appearance(&self, dark_theme: bool, reduced_motion: bool) {
-        match self.store.lock() {
-            Ok(store) => {
-                if let Err(error) = store.save_appearance(dark_theme, reduced_motion) {
-                    self.show_message("error", format!("保存外观设置失败: {error}"));
-                }
-            }
-            Err(_) => self.show_message("error", "本地配置当前不可用。"),
-        }
-    }
-
-    fn save_font_size(&self, font_size: f32) {
-        let font_size = font_size.clamp(12.0, 32.0);
-
-        match self.store.lock() {
-            Ok(store) => match store.save_font_size(font_size) {
-                Ok(()) => self.show_message("information", "字体大小已保存。"),
-                Err(error) => self.show_message("error", format!("保存字体大小失败: {error}")),
-            },
-            Err(_) => self.show_message("error", "本地配置当前不可用。"),
-        }
-    }
-
-    fn save_server(this: &Rc<Self>, url: String, token: String) {
-        let url = url.trim().to_string();
-        let token = token.trim().to_string();
-
-        if url.is_empty() || token.is_empty() {
-            this.show_message("warning", "服务器地址和用户令牌都不能为空。");
-            return;
-        }
-
-        let client = ApiClient::new(&url, &token);
-        let normalized = client.base_url().to_string();
-
-        {
-            let Ok(store) = this.store.lock() else {
-                this.show_message("error", "本地配置当前不可用。");
-                return;
-            };
-
-            if let Err(error) = store.save_server(&normalized, &token) {
-                this.show_message("error", format!("保存服务器配置失败: {error}"));
-                return;
+fn config_root() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            if !appdata.is_empty() {
+                return PathBuf::from(appdata).join("SolveraConsole");
             }
         }
-
-        this.replace_client(client);
-        this.set_target(None, None);
-        this.clear_histories();
-
-        {
-            let server = this.ui.global::<ServerStore>();
-            server.set_url(SharedString::from(normalized));
-            server.set_token(SharedString::from(token));
-            server.set_status(SharedString::from("正在连接…"));
-            server.set_busy(true);
-            server.set_account(SharedString::from(""));
-            server.set_version(SharedString::from(""));
-        }
-
-        Self::bootstrap(this);
+        PathBuf::from("SolveraConsole")
     }
-
-    fn copy_token(&self) {
-        let token = self.ui.global::<ServerStore>().get_token().to_string();
-
-        if token.trim().is_empty() {
-            self.show_message("warning", "用户令牌为空，无法复制。");
-            return;
-        }
-
-        let mut clipboard = self.clipboard.borrow_mut();
-
-        if clipboard.is_none() {
-            match arboard::Clipboard::new() {
-                Ok(new_clipboard) => *clipboard = Some(new_clipboard),
-                Err(error) => {
-                    self.show_message("error", format!("无法访问剪贴板: {error}"));
-                    return;
-                }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            if !home.is_empty() {
+                return PathBuf::from(home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("SolveraConsole");
             }
         }
-
-        if let Some(clipboard) = clipboard.as_mut() {
-            match clipboard.set_text(token) {
-                Ok(()) => self.show_message("information", "用户令牌已复制到剪贴板。"),
-                Err(error) => self.show_message("error", format!("复制失败: {error}")),
+        PathBuf::from("SolveraConsole")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            if !xdg.is_empty() {
+                return PathBuf::from(xdg).join("solvera-console");
             }
         }
+        if let Some(home) = std::env::var_os("HOME") {
+            if !home.is_empty() {
+                return PathBuf::from(home).join(".config").join("solvera-console");
+            }
+        }
+        PathBuf::from("solvera-console")
+    }
+}
+
+fn string_field(root: &Map<String, Value>, key: &str, fallback: &str) -> String {
+    match root.get(key) {
+        Some(Value::String(value)) => value.clone(),
+        _ => fallback.to_string(),
+    }
+}
+
+fn bool_field(root: &Map<String, Value>, key: &str, fallback: bool) -> bool {
+    match root.get(key) {
+        Some(Value::Bool(value)) => *value,
+        _ => fallback,
+    }
+}
+
+fn int_field(root: &Map<String, Value>, key: &str, fallback: i32) -> i32 {
+    match root.get(key) {
+        Some(Value::Number(value)) => value.as_i64().map(|v| v as i32).unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
+impl SettingsStore {
+    pub fn new() -> Self {
+        Self {
+            path: config_root().join("settings.json"),
+        }
     }
 
-    fn test_server(&self, url: String, token: String) {
-        let url = url.trim().to_string();
-        let token = token.trim().to_string();
-
-        if url.is_empty() {
-            self.show_message("warning", "请填写服务器地址。");
-            return;
+    pub fn load(&self) -> AppSettings {
+        let mut settings = AppSettings::default();
+        if !self.path.is_file() {
+            return settings;
         }
-
-        self.ui
-            .global::<ServerStore>()
-            .set_status(SharedString::from("正在测试连接…"));
-        self.ui.global::<ServerStore>().set_busy(true);
-
-        let ui = self.ui.as_weak();
-        let runtime = self.runtime.handle().clone();
-
-        runtime.spawn(async move {
-            let client = ApiClient::new(&url, &token);
-            let result = match client.health().await {
-                Ok(health) => match client.account_name().await {
-                    Ok(account) => Ok((health.version, account)),
-                    Err(error) => Err(error.to_string()),
-                },
-                Err(error) => Err(error.to_string()),
-            };
-
-            let _ = ui.upgrade_in_event_loop(move |ui| {
-                let server = ui.global::<ServerStore>();
-                server.set_busy(false);
-
-                match result {
-                    Ok((version, account)) => {
-                        server.set_status(SharedString::from("已连接"));
-                        server.set_version(SharedString::from(version));
-                        server.set_account(SharedString::from(account));
-                    }
-                    Err(error) => {
-                        server.set_status(SharedString::from(format!("连接失败：{error}")));
-                        server.set_account(SharedString::from(""));
-                        ui.invoke_show_message(
-                            SharedString::from("error"),
-                            SharedString::from(format!("连接测试失败: {error}")),
-                        );
-                    }
-                }
-            });
-        });
-    }
-
-    fn save_persona(&self, id: String, name: String, core: String, revision: i32) {
-        if id.is_empty() {
-            self.show_message("warning", "请先选择一个角色。");
-            return;
-        }
-
-        let name = name.trim().to_string();
-        let core = core.trim().to_string();
-
-        if name.is_empty() || core.is_empty() {
-            self.show_message("warning", "角色名称和设定都不能为空。");
-            return;
-        }
-
-        self.ui.global::<PersonaStore>().set_busy(true);
-
-        let client = self.api();
-        let ui = self.ui.as_weak();
-
-        self.runtime.spawn(async move {
-            let result = client
-                .update_persona(&id, &name, &core, revision as i64)
-                .await;
-
-            let _ = ui.upgrade_in_event_loop(move |ui| {
-                ui.global::<PersonaStore>().set_busy(false);
-
-                match result {
-                    Ok(persona) => {
-                        ui.invoke_show_message(
-                            SharedString::from("information"),
-                            SharedString::from("角色已保存。"),
-                        );
-                        ui.global::<PersonaStore>()
-                            .set_edit_revision(persona.revision as i32);
-                        // Re-read the persona list and keep the same selection.
-                        ui.global::<SessionStore>().invoke_refresh_sessions();
-                    }
-                    Err(error) => ui.invoke_show_message(
-                        SharedString::from("error"),
-                        SharedString::from(format!("保存角色失败: {error}")),
-                    ),
-                }
-            });
-        });
-    }
-
-    fn create_persona(&self, name: String, core: String) {
-        let name = name.trim().to_string();
-        let core = if core.trim().is_empty() {
-            DEFAULT_CORE.to_string()
-        } else {
-            core.trim().to_string()
+        let bytes = match fs::read(&self.path) {
+            Ok(value) => value,
+            Err(_) => return settings,
         };
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        if text.starts_with('\u{feff}') {
+            text.drain(..'\u{feff}'.len_utf8());
+        }
+        let parsed: Value = match serde_json::from_str(&text) {
+            Ok(value) => value,
+            Err(_) => return settings,
+        };
+        let Value::Object(root) = parsed else {
+            return settings;
+        };
+        settings.server_dir = string_field(&root, "server_dir", &settings.server_dir);
+        settings.host = string_field(&root, "host", &settings.host);
+        settings.port = string_field(&root, "port", &settings.port);
+        settings.install_memory = bool_field(&root, "install_memory", settings.install_memory);
+        settings.install_image = bool_field(&root, "install_image", settings.install_image);
+        settings.install_voice = bool_field(&root, "install_voice", settings.install_voice);
+        settings.start_after = bool_field(&root, "start_after", settings.start_after);
+        settings.page = int_field(&root, "page", settings.page);
+        settings.dark = bool_field(&root, "dark", settings.dark);
+        settings.reduced_motion = bool_field(&root, "reduced_motion", settings.reduced_motion);
+        settings
+    }
 
-        if name.is_empty() {
-            self.show_message("warning", "角色名称不能为空。");
-            return;
+    pub fn save(&self, settings: &AppSettings) -> Result<(), String> {
+        let mut root = Map::new();
+        root.insert(
+            "server_dir".to_string(),
+            Value::String(settings.server_dir.clone()),
+        );
+        root.insert("host".to_string(), Value::String(settings.host.clone()));
+        root.insert("port".to_string(), Value::String(settings.port.clone()));
+        root.insert(
+            "install_memory".to_string(),
+            Value::Bool(settings.install_memory),
+        );
+        root.insert(
+            "install_image".to_string(),
+            Value::Bool(settings.install_image),
+        );
+        root.insert(
+            "install_voice".to_string(),
+            Value::Bool(settings.install_voice),
+        );
+        root.insert("start_after".to_string(), Value::Bool(settings.start_after));
+        root.insert("page".to_string(), Value::from(settings.page));
+        root.insert("dark".to_string(), Value::Bool(settings.dark));
+        root.insert(
+            "reduced_motion".to_string(),
+            Value::Bool(settings.reduced_motion),
+        );
+        let text = format!("{}\n", Value::Object(root));
+
+        if let Some(parent) = self.path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|error| format!("无法创建设置目录：{error}"))?;
+            }
         }
 
-        self.ui.global::<PersonaStore>().set_busy(true);
+        let mut temporary = self.path.as_os_str().to_owned();
+        temporary.push(".tmp");
+        let temporary = PathBuf::from(temporary);
+        fs::write(&temporary, text)
+            .map_err(|_| format!("无法写入设置文件：{}", temporary.display()))?;
+        set_private_permissions(&temporary);
 
-        let client = self.api();
-        let store = std::sync::Arc::clone(&self.store);
-        let ui = self.ui.as_weak();
+        #[cfg(windows)]
+        let rename_result = {
+            let _ = fs::remove_file(&self.path);
+            fs::rename(&temporary, &self.path)
+        };
+        #[cfg(not(windows))]
+        let rename_result = fs::rename(&temporary, &self.path);
 
-        self.runtime.spawn(async move {
-            let result = client.create_persona(&name, &core).await;
+        if let Err(error) = rename_result {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("替换设置文件失败：{error}"));
+        }
+        set_private_permissions(&self.path);
+        Ok(())
+    }
+}
 
-            let result = match result {
-                Ok(persona) => {
-                    let cached = persona.to_cached(crate::config::now_seconds());
+fn set_private_permissions(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}
 
-                    if let Ok(store) = store.lock() {
-                        let _ = store.upsert_persona(&cached);
-                        let _ = store.set_active_persona(Some(&persona.id));
-                        let _ = store.set_active_conversation(None);
-                    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-                    Ok(persona)
-                }
-                Err(error) => Err(error),
-            };
-
-            let _ = ui.upgrade_in_event_loop(move |ui| {
-                ui.global::<PersonaStore>().set_busy(false);
-
-                match result {
-                    Ok(persona) => {
-                        ui.global::<PersonaStore>()
-                            .set_new_name(SharedString::from(""));
-                        ui.invoke_show_message(
-                            SharedString::from("information"),
-                            SharedString::from(format!("已创建角色「{}」。", persona.name)),
-                        );
-                        ui.global::<SessionStore>().invoke_refresh_sessions();
-                    }
-                    Err(error) => ui.invoke_show_message(
-                        SharedString::from("error"),
-                        SharedString::from(format!("创建角色失败: {error}")),
-                    ),
-                }
-            });
-        });
+    #[test]
+    fn round_trips_settings() {
+        let dir = std::env::temp_dir().join(format!("solvera-settings-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = SettingsStore {
+            path: dir.join("settings.json"),
+        };
+        let mut settings = AppSettings::default();
+        settings.server_dir = "/tmp/agent-server".to_string();
+        settings.page = 4;
+        settings.dark = true;
+        store.save(&settings).unwrap();
+        let loaded = store.load();
+        assert_eq!(loaded.server_dir, settings.server_dir);
+        assert_eq!(loaded.page, 4);
+        assert!(loaded.dark);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

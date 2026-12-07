@@ -1,0 +1,461 @@
+// 部署与运行：预置的 agent-server、运行环境、组件、模型接口、部署进度与日志。
+import { Theme } from "../theme.slint";
+import { StatusKind } from "../types.slint";
+import { AppState } from "../state.slint";
+import { EfPanel } from "../components/surfaces.slint";
+import {
+    EfButton,
+    EfSegmented,
+    EfState,
+    EfSwitch,
+    EfTextField,
+} from "../components/controls.slint";
+import {
+    EfNotice,
+    EmptyState,
+    FieldText,
+    PageHead,
+    PageScroll,
+    PairTitle,
+} from "../components/text.slint";
+import {
+    DeployStepRow,
+    EfProgress,
+    LogConsole,
+} from "../components/data.slint";
+
+component BigPercent inherits Text {
+    in property <bool> known: false;
+    in property <float> value: 0;
+
+    private property <int> pct: Math.round(Math.max(0, Math.min(1, root.value)) * 100);
+    private property <string> pct-text: "\{root.pct}";
+
+    text: root.known ? root.pct-text + "%" : "----";
+    font-family: Theme.font-ui;
+    font-size: 58px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: Theme.ink;
+}
+
+export component DeployPage inherits PageScroll {
+    private property <string> picked-dir: "";
+
+    PageHead {
+        eyebrow: "DEPLOY";
+        title: "部署与运行";
+        lede: "使用预置的 agent-server（默认在可执行文件旁），由随包的 uv 创建 .venv、安装依赖并写入可运行的 .env。";
+        count: AppState.deployed ? "已部署 " + AppState.deploy-version : "未部署";
+
+        EfButton {
+            surface: Theme.paper;
+            text: "验证部署";
+            small: true;
+            disabled: !AppState.deployed;
+            clicked => { AppState.deploy-verify(); }
+        }
+
+        EfButton {
+            surface: Theme.paper;
+            text: "刷新";
+            small: true;
+            clicked => { AppState.deploy-refresh(); }
+        }
+    }
+
+    if AppState.deployed: EfNotice {
+        text: "检测到已有部署。再次开始会复用该目录并更新依赖与 .env，不会重置账号和记忆。";
+        flag: "已有部署";
+    }
+
+    if AppState.server-dir != "" && !AppState.server-dir-present: EfNotice {
+        text: "未在 \{AppState.server-dir} 找到 solvera.py。请把 agent-server 放到该目录，或在下方改为已有的 agent-server 目录。";
+        flag: "缺少服务器";
+    }
+
+    if AppState.server-dir-present && !AppState.deploy-uv-present: EfNotice {
+        text: "未在服务器目录找到 uv（Windows 为 uv.exe）。部署需要 agent-server 根目录随附的 uv 可执行文件。";
+        flag: "缺少 uv";
+    }
+
+    HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+
+        EfPanel {
+            width: 62%;
+
+            VerticalLayout {
+                spacing: 16px;
+
+                PairTitle {
+                    en: "SERVER";
+                    zh: "服务器目录";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    EfTextField {
+                        horizontal-stretch: 1;
+                        placeholder: "agent-server 目录";
+                        hint: "默认 " + AppState.server-dir-default + "；可改为其它 agent-server 目录，部署前会检查 solvera.py 与 uv。";
+                        browsable: true;
+                        text <=> AppState.server-dir;
+                        accepted => { AppState.deploy-check-server(); }
+                        browse-clicked => {
+                            picked-dir = AppState.pick-directory("选择 agent-server 目录");
+                            if picked-dir != "" {
+                                AppState.server-dir = picked-dir;
+                                AppState.deploy-check-server();
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: end;
+
+                        EfButton {
+                            text: "检测";
+                            small: true;
+                            clicked => { AppState.deploy-check-server(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    EfState {
+                        text: AppState.server-dir-present ? "已找到" : "缺失";
+                        kind: AppState.server-dir-present ? StatusKind.done : StatusKind.off;
+                    }
+
+                    FieldText {
+                        horizontal-stretch: 1;
+                        text: AppState.server-dir-present
+                            ? "已找到 solvera.py"
+                            : "未找到 solvera.py，请检查目录";
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "RUNTIME";
+                    zh: "运行环境";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    FieldText {
+                        horizontal-stretch: 1;
+                        text: "uv venv .venv --python 3.12";
+                    }
+
+                    EfState {
+                        text: AppState.deploy-uv-present ? "uv 可用" : "uv 缺失";
+                        kind: AppState.deploy-uv-present ? StatusKind.done : StatusKind.off;
+                    }
+                }
+
+                FieldText {
+                    text: AppState.deploy-uv-detail;
+                }
+
+                Text {
+                    text: "不需要系统 Python：使用服务器目录根目录下的 uv 创建 .venv；所选组件依赖用 uv pip install -r 安装进同一个环境。";
+                    font-family: Theme.font-text;
+                    font-size: 11px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.4;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "COMPONENTS";
+                    zh: "组件";
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+
+                        Text {
+                            text: "核心服务";
+                            font-family: Theme.font-ui;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.ink;
+                        }
+
+                        Text {
+                            text: "FastAPI、SQLite、Agent 运行时；部署必需。";
+                            font-family: Theme.font-text;
+                            font-size: 11px;
+                            color: Theme.ink-2;
+                        }
+                    }
+
+                    EfState {
+                        text: "必需";
+                        kind: StatusKind.done;
+                    }
+                }
+
+                EfSwitch {
+                    label: "BGE 记忆门控";
+                    note: "用于本地语义门控；权重缺失时回退关键词，可在模型终端下载。";
+                    checked <=> AppState.deploy-install-memory;
+                }
+
+                EfSwitch {
+                    label: "FLUX 图像";
+                    note: "FLUX.2-klein-4B；依赖安装进 .venv，权重可在模型终端下载。";
+                    checked <=> AppState.deploy-install-image;
+                }
+
+                EfSwitch {
+                    label: "语音（ASR / TTS）";
+                    note: "Faster Whisper 与 OmniVoice；权重数 GB，可在模型终端下载。";
+                    checked <=> AppState.deploy-install-voice;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "MODEL GATEWAY";
+                    zh: "模型接口";
+                }
+
+                EfSegmented {
+                    options: [
+                        { value: "openai", label: "OpenAI 兼容" },
+                        { value: "mock", label: "MOCK 模拟" },
+                    ];
+                    value <=> AppState.deploy-model-provider;
+                }
+
+                EfTextField {
+                    label: "LLM 基础地址";
+                    placeholder: "https://api.deepseek.com";
+                    hint: "服务会追加 /chat/completions；不要重复填写该后缀。";
+                    text <=> AppState.deploy-llm-base-url;
+                }
+
+                EfTextField {
+                    label: "模型名";
+                    placeholder: "deepseek-v4-pro";
+                    text <=> AppState.deploy-llm-model;
+                }
+
+                EfTextField {
+                    label: "模型 API Key";
+                    placeholder: "留空表示保持已有值";
+                    password: true;
+                    hint: "只写入部署目录的 .env；不会显示在日志里，也不会写进部署清单。";
+                    text <=> AppState.deploy-llm-api-key;
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                PairTitle {
+                    en: "SERVICE";
+                    zh: "启动";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    EfTextField {
+                        horizontal-stretch: 1;
+                        label: "初始账号（可选）";
+                        placeholder: "alice";
+                        text <=> AppState.deploy-account;
+                    }
+
+                    EfTextField {
+                        horizontal-stretch: 1;
+                        label: "监听地址";
+                        placeholder: "127.0.0.1";
+                        text <=> AppState.deploy-host;
+                    }
+
+                    EfTextField {
+                        width: 130px;
+                        label: "端口";
+                        placeholder: "8000";
+                        text <=> AppState.deploy-port;
+                    }
+                }
+
+                EfSwitch {
+                    label: "部署完成后启动服务";
+                    note: "启动单进程 Uvicorn；如果创建了初始账号，会同时输出一次令牌。";
+                    checked <=> AppState.deploy-start-after;
+                }
+            }
+        }
+
+        EfPanel {
+            width: 36%;
+
+            VerticalLayout {
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    PairTitle {
+                        en: "STATUS";
+                        zh: "部署状态";
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    EfState {
+                        text: AppState.deploy-running ? "进行中"
+                            : AppState.deploy-error != "" ? "失败"
+                            : AppState.deployed ? "已部署"
+                            : "未开始";
+                        kind: AppState.deploy-running ? StatusKind.active
+                            : AppState.deploy-error != "" ? StatusKind.active
+                            : AppState.deployed ? StatusKind.done
+                            : StatusKind.off;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    BigPercent {
+                        known: AppState.deploy-progress-known;
+                        value: AppState.deploy-progress;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+
+                        Text {
+                            text: AppState.deploy-current-step == "" ? "等待开始" : AppState.deploy-current-step;
+                            font-family: Theme.font-ui;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Theme.ink;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: AppState.deploy-elapsed == "" ? "—" : AppState.deploy-elapsed;
+                            font-family: Theme.font-ui;
+                            font-size: 10px;
+                            color: Theme.ink-2;
+                        }
+                    }
+                }
+
+                EfProgress {
+                    en: "DEPLOY";
+                    label: AppState.deploy-running ? "正在执行" : "进度";
+                    value: AppState.deploy-progress;
+                    known: AppState.deploy-progress-known;
+                    running: AppState.deploy-running;
+                }
+
+                if AppState.deploy-error != "": EfNotice {
+                    text: AppState.deploy-error;
+                    flag: "出错";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    if !AppState.deploy-running: EfButton {
+                        text: "开始部署";
+                        kind: primary;
+                        disabled: !AppState.server-dir-present || !AppState.deploy-uv-present;
+                        clicked => {
+                            AppState.deploy-start({
+                                install-memory: AppState.deploy-install-memory,
+                                install-image: AppState.deploy-install-image,
+                                install-voice: AppState.deploy-install-voice,
+                                model-provider: AppState.deploy-model-provider,
+                                llm-base-url: AppState.deploy-llm-base-url,
+                                llm-model: AppState.deploy-llm-model,
+                                llm-api-key: AppState.deploy-llm-api-key,
+                                account: AppState.deploy-account,
+                                host: AppState.deploy-host,
+                                port: AppState.deploy-port,
+                                start-after: AppState.deploy-start-after,
+                            });
+                        }
+                    }
+
+                    if AppState.deploy-running: EfButton {
+                        text: "取消部署";
+                        clicked => { AppState.deploy-cancel(); }
+                    }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.rule;
+                }
+
+                if AppState.deploy-steps.length == 0: EmptyState {
+                    text: "还没有部署步骤。开始部署后，这里会按顺序显示环境检查、虚拟环境、依赖、写入配置和启动服务的真实状态。";
+                }
+
+                for step in AppState.deploy-steps: DeployStepRow {
+                    step: step;
+                }
+
+                Text {
+                    text: "部署任务在后台执行，切换页面不会中断。日志会持续写入运行日志。";
+                    font-family: Theme.font-text;
+                    font-size: 10.5px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    line-height-factor: 1.45;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+        }
+    }
+
+    LogConsole {
+        lines: AppState.logs;
+        en: "DEPLOY LOG";
+        zh: "部署日志";
+        console-height: 260px;
+        show-actions: true;
+    }
+}
