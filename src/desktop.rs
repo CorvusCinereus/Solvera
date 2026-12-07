@@ -2,6 +2,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use rfd::FileDialog;
+
 const MAX_TEXT_FILE: u64 = 8 * 1024 * 1024;
 
 fn run_with_stdin(program: &str, args: &[&str], text: &str) -> Option<i32> {
@@ -114,138 +116,83 @@ pub fn read_text_file(file: &Path) -> String {
     text.strip_prefix('\u{feff}').unwrap_or(&text).to_string()
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
-fn command_exists(program: &str) -> bool {
-    Command::new(program)
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok()
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn pick_linux(title: &str, directory: bool, filter: &str) -> String {
-    let zenity_title = format!("--title={title}");
-    if command_exists("zenity") {
-        let mut command = Command::new("zenity");
-        command.arg("--file-selection");
-        if directory {
-            command.arg("--directory");
-        } else {
-            let (description, pattern) = filter_description(filter);
-            command.arg(format!("--file-filter={description} | {pattern}"));
-        }
-        command.arg(zenity_title);
-        if let Ok(output) = command.output() {
-            if output.status.success() {
-                return String::from_utf8_lossy(&output.stdout).trim().to_string();
-            }
-        }
-        return String::new();
-    }
-    if command_exists("kdialog") {
-        let mut command = Command::new("kdialog");
-        if directory {
-            command.arg("--getexistingdirectory").arg(".");
-        } else {
-            let (_, pattern) = filter_description(filter);
-            command.arg("--getopenfilename").arg(".").arg(pattern);
-        }
-        command.arg("--title").arg(title);
-        if let Ok(output) = command.output() {
-            if output.status.success() {
-                return String::from_utf8_lossy(&output.stdout).trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
-
-fn filter_description(filter: &str) -> (String, String) {
-    if filter.starts_with("*.") {
-        (format!("匹配 {filter}"), filter.to_string())
-    } else {
-        (
-            if filter.is_empty() {
-                "All files".to_string()
-            } else {
-                filter.to_string()
-            },
-            "*".to_string(),
-        )
-    }
-}
-
 pub fn pick_directory(title: &str) -> String {
-    #[cfg(target_os = "macos")]
-    {
-        let script = format!(
-            "POSIX path of (choose folder with prompt \"{}\")",
-            title.replace('"', "\\\"")
-        );
-        let output = Command::new("osascript").args(["-e", &script]).output();
-        return output
-            .ok()
-            .filter(|value| value.status.success())
-            .map(|value| String::from_utf8_lossy(&value.stdout).trim().to_string())
-            .unwrap_or_default();
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        pick_linux(title, true, "")
-    }
-    #[cfg(windows)]
-    {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='{}'; if($d.ShowDialog() -eq 'OK'){{$d.SelectedPath}}",
-            title.replace('\'', "''")
-        );
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .output();
-        output
-            .ok()
-            .filter(|value| value.status.success())
-            .map(|value| String::from_utf8_lossy(&value.stdout).trim().to_string())
-            .unwrap_or_default()
-    }
+    pick_dialog(title, None, true)
 }
 
 pub fn pick_file(title: &str, filter: &str) -> String {
-    #[cfg(target_os = "macos")]
-    {
-        let script = format!(
-            "POSIX path of (choose file with prompt \"{}\")",
-            title.replace('"', "\\\"")
-        );
-        let output = Command::new("osascript").args(["-e", &script]).output();
-        return output
-            .ok()
-            .filter(|value| value.status.success())
-            .map(|value| String::from_utf8_lossy(&value.stdout).trim().to_string())
-            .unwrap_or_default();
+    pick_dialog(title, Some(filter), false)
+}
+
+fn pick_dialog(title: &str, filter: Option<&str>, directory: bool) -> String {
+    let mut dialog = FileDialog::new().set_title(title);
+    if let Some(filter) = filter {
+        dialog = with_filter(dialog, filter);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        pick_linux(title, false, filter)
+    let picked = if directory {
+        dialog.pick_folder()
+    } else {
+        dialog.pick_file()
+    };
+    picked
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// `filter` 形如 `*.txt`；rfd 需要扩展名列表，未知写法退回不过滤。
+fn with_filter(dialog: FileDialog, filter: &str) -> FileDialog {
+    let Some((name, extensions)) = filter_spec(filter) else {
+        return dialog;
+    };
+    dialog.add_filter(name, &extensions)
+}
+
+fn filter_spec(filter: &str) -> Option<(String, Vec<String>)> {
+    let extensions: Vec<String> = filter
+        .split(';')
+        .map(str::trim)
+        .filter_map(|part| part.strip_prefix("*."))
+        .map(|extension| extension.trim().trim_start_matches('.').to_string())
+        .filter(|extension| !extension.is_empty() && !extension.contains('*'))
+        .collect();
+    if extensions.is_empty() {
+        return None;
     }
-    #[cfg(windows)]
-    {
-        let (description, pattern) = filter_description(filter);
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Title='{}'; $d.Filter='{}|{}'; if($d.ShowDialog() -eq 'OK'){{$d.FileName}}",
-            title.replace('\'', "''"),
-            description.replace('\'', "''"),
-            pattern.replace('\'', "''")
+    let name = if extensions == ["txt"] {
+        "文本文件".to_string()
+    } else {
+        format!("*.{}", extensions.join("; *."))
+    };
+    Some((name, extensions))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::filter_spec;
+
+    #[test]
+    fn parses_text_filter() {
+        assert_eq!(
+            filter_spec("*.txt"),
+            Some(("文本文件".to_string(), vec!["txt".to_string()]))
         );
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .output();
-        output
-            .ok()
-            .filter(|value| value.status.success())
-            .map(|value| String::from_utf8_lossy(&value.stdout).trim().to_string())
-            .unwrap_or_default()
+    }
+
+    #[test]
+    fn parses_multiple_extensions() {
+        assert_eq!(
+            filter_spec("*.png; *.jpg"),
+            Some((
+                "*.png; *.jpg".to_string(),
+                vec!["png".to_string(), "jpg".to_string()]
+            ))
+        );
+    }
+
+    #[test]
+    fn ignores_unknown_filter_syntax() {
+        assert_eq!(filter_spec(""), None);
+        assert_eq!(filter_spec("文本文件"), None);
+        assert_eq!(filter_spec("*."), None);
     }
 }

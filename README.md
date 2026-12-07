@@ -30,7 +30,7 @@
 - Slint 1.19（由 Cargo 获取）
 - 运行后端需要可执行文件旁的 `agent-server/`（含 `solvera.py`、`uv`、
   `requirements*.txt` 和 `.env.example`；Windows 为 `uv.exe`）
-- Linux 原生文件选择需要 `zenity` 或 `kdialog`，桌面环境通常已带其一
+- 文件与目录选择使用 `rfd`；Linux 优先走 XDG 桌面门户，门户不可用时回退 `zenity`
 
 ```sh
 cargo build
@@ -81,7 +81,7 @@ src/
   http.rs          最小 HTTP GET，用于 /health
   env_file.rs      .env 保留式读写（注释、顺序、export、CRLF）
   settings.rs      settings.json（页面、部署表单、主题、服务器目录）
-  desktop.rs       剪贴板、打开 URL/目录、原生文件选择、读取文本
+  desktop.rs       剪贴板、打开 URL/目录、rfd 文件选择、读取文本
   json_util.rs     JSON 混合输出提取与字段读取
   net.rs           端口校验与可用性检测
   util.rs          时间、文本、脱敏、路径与可执行文件工具
