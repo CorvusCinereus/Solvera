@@ -2,15 +2,27 @@
 import { Theme } from "../theme.slint";
 import { AppConfigManager } from "../config.slint";
 import { CutCorner } from "../types.slint";
-import { SessionStore, ServerStore, SettingsStore } from "../store.slint";
+import {
+    FirstRunStore,
+    SessionStore,
+    ServerStore,
+    SettingsStore,
+} from "../store.slint";
 import { CutBox } from "surfaces.slint";
 import { CmdButton } from "controls.slint";
 import { FieldText } from "text.slint";
+import { WindowControls } from "window-controls.slint";
 
 export component CommandBar inherits Rectangle {
     // 默认 60px；字体放到 32px 时整条命令栏一起长高。
-    height: max(60px, Theme.fs-heading + Theme.fs-mini + 22px);
+    height: Theme.cmd-height;
     background: Theme.cmd;
+
+    // 无系统边框：命令栏同时充当标题栏。
+    in property <bool> maximized: false;
+    callback minimize-clicked();
+    callback maximize-clicked();
+    callback close-clicked();
 
     Rectangle {
         y: parent.height - 1px;
@@ -22,7 +34,6 @@ export component CommandBar inherits Rectangle {
     HorizontalLayout {
         cross-axis-alignment: center;
         padding-left: 20px;
-        padding-right: 16px;
         spacing: 14px;
 
         HorizontalLayout {
@@ -85,7 +96,7 @@ export component CommandBar inherits Rectangle {
             background: Theme.cmd-rule;
         }
 
-        HorizontalLayout {
+        role_area := HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
 
@@ -167,7 +178,8 @@ export component CommandBar inherits Rectangle {
             }
         }
 
-        CmdButton {
+        // 首次启动卡片打开时隐藏设置：它盖在设置页之上，点了也看不到。
+        if !FirstRunStore.visible: CmdButton {
             text: "设置";
             active: SettingsStore.visible;
             clicked => {
@@ -183,5 +195,28 @@ export component CommandBar inherits Rectangle {
                 AppConfigManager.save-appearance(Theme.dark, Theme.reduced-motion);
             }
         }
+
+        Rectangle {
+            width: 1px;
+            height: 24px;
+            background: Theme.cmd-rule;
+        }
+
+        WindowControls {
+            height: root.height;
+            maximized: root.maximized;
+
+            minimize-clicked => { root.minimize-clicked(); }
+            maximize-clicked => { root.maximize-clicked(); }
+            close-clicked => { root.close-clicked(); }
+        }
+    }
+
+    // 命令栏左侧是标题栏拖动区；右侧的状态和按钮保持可点击。
+    WindowMoveArea {
+        x: 0;
+        y: 0;
+        width: role_area.x + role_area.width;
+        height: root.height;
     }
 }

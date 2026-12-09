@@ -67,6 +67,8 @@ export global Theme {
     in property <length> cut-button: 8px;
     in property <length> page-pad: 32px;
     in property <length> panel-pad: 20px;
+    // 命令栏兼作自定义标题栏；全窗口浮层从这里下方开始，保证标题栏始终可用。
+    in property <length> cmd-height: max(60px, fs-heading + fs-mini + 22px);
 
     // 动效：短、硬、机械；减少动效时全部归零
     in property <duration> press: reduced-motion ? 0ms : 100ms;

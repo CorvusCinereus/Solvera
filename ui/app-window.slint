@@ -162,6 +162,9 @@ component MessageBox inherits PopupWindow {
 export component AppWindow inherits Window {
     title: "Solvera";
     icon: @image-url("assets/icon.png");
+    // 无系统边框：命令栏提供标题栏和窗口按钮，四周由 6px 透明区负责缩放。
+    no-frame: true;
+    resize-border-width: 6px;
     preferred-height: 640px;
     preferred-width: 960px;
     min-width: 760px;
@@ -220,7 +223,19 @@ export component AppWindow inherits Window {
         padding-right: root.safe-area-insets.right;
         padding-top: root.safe-area-insets.top;
 
-        CommandBar { }
+        CommandBar {
+            maximized: root.maximized;
+
+            minimize-clicked => {
+                root.minimized = true;
+            }
+            maximize-clicked => {
+                root.maximized = !root.maximized;
+            }
+            close-clicked => {
+                root.close();
+            }
+        }
 
         HorizontalLayout {
             vertical-stretch: 1;
@@ -318,9 +333,25 @@ export component AppWindow inherits Window {
 
     if SettingsStore.visible: SettingPage {
         current-id <=> SettingsStore.tab;
+        y: Theme.cmd-height + root.safe-area-insets.top;
+        height: root.height - self.y;
     }
 
     first_run_dialog := FirstRunDialog {
         visible: FirstRunStore.visible;
+        y: Theme.cmd-height + root.safe-area-insets.top;
+        height: root.height - self.y;
+    }
+
+    // 自定义边框：1px 内描边勾出窗口边界；最大化后由屏幕边缘代替。
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border-color: Theme.rule;
+        border-width: 1px;
+        visible: !root.maximized;
     }
 }

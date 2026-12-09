@@ -1,0 +1,99 @@
+// 无系统边框时的窗口按钮：最小化、最大化/还原、关闭。
+// 图标使用 ui/assets 下的白色描边 SVG；悬停时铺强调黄并把图标反相。
+import { Theme } from "../theme.slint";
+
+component WindowControlButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked();
+
+    width: 46px;
+    background: ta.has-hover ? Theme.signal : transparent;
+    animate background {
+        duration: Theme.press;
+        easing: Theme.ease;
+    }
+
+    Image {
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: ta.has-hover ? Theme.on-signal : Theme.cmd-text;
+        image-fit: contain;
+        animate colorize {
+            duration: Theme.press;
+            easing: Theme.ease;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        background: transparent;
+        border-color: Theme.signal;
+        border-width: 2px;
+        visible: fs.has-focus;
+    }
+}
+
+export component WindowControls inherits Rectangle {
+    in property <bool> maximized: false;
+    callback minimize-clicked();
+    callback maximize-clicked();
+    callback close-clicked();
+
+    min-width: 138px;
+    max-width: 138px;
+
+    HorizontalLayout {
+        spacing: 0;
+
+        WindowControlButton {
+            icon: @image-url("../assets/window-minimize.svg");
+            label: "最小化";
+            clicked => { root.minimize-clicked(); }
+        }
+
+        WindowControlButton {
+            icon: root.maximized
+                ? @image-url("../assets/window-restore.svg")
+                : @image-url("../assets/window-maximize.svg");
+            label: root.maximized ? "还原" : "最大化";
+            clicked => { root.maximize-clicked(); }
+        }
+
+        WindowControlButton {
+            icon: @image-url("../assets/window-close.svg");
+            label: "关闭";
+            clicked => { root.close-clicked(); }
+        }
+    }
+}
