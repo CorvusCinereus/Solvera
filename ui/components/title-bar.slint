@@ -1,0 +1,202 @@
+// 无边框窗口的自定义标题栏：拖动窗口、双击最大化，右侧是最小化 / 最大化 / 关闭。
+// 三个按钮的图标都用 SVG（res/window-*.svg），通过 colorize 跟随状态着色。
+import { Theme } from "../theme.slint";
+import { CutCorner } from "../types.slint";
+import { CutBox } from "surfaces.slint";
+
+component WindowButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 44px;
+    height: 34px;
+    background: transparent;
+
+    Rectangle {
+        background: ta.has-hover
+            ? (root.danger ? Theme.danger : Theme.signal)
+            : (fs.has-focus ? Theme.cmd-rule : transparent);
+        animate background {
+            duration: Theme.press;
+            easing: Theme.ease;
+        }
+    }
+
+    Image {
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: ta.has-hover
+            ? (root.danger ? Theme.on-danger : Theme.on-signal)
+            : Theme.cmd-text;
+        image-rendering: smooth;
+    }
+
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        background: transparent;
+        border-color: Theme.trace;
+        border-width: 2px;
+        visible: fs.has-focus;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: true;
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-action-default => { root.clicked(); }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <string> title: "";
+    in property <bool> maximized: false;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+
+    height: 34px;
+    background: Theme.cmd;
+
+    // 底部细线与下面的三色条分开，避免两块深色粘在一起。
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.cmd-rule;
+    }
+
+    // 拖动区域避开右侧三个按钮；双击在“最大化 / 还原”之间切换。
+    WindowMoveArea {
+        x: 0;
+        y: 0;
+        width: parent.width - 132px;
+        height: parent.height;
+
+        TouchArea {
+            double-clicked => { root.toggle-maximize(); }
+        }
+    }
+
+    // 左侧是窗口身份；中间留白作为拖动区。
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width - 132px;
+        height: parent.height;
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 8px;
+        alignment: start;
+
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            background: transparent;
+
+            CutBox {
+                fill: Theme.signal;
+                cut: 4px;
+                corner: CutCorner.br;
+            }
+
+            Text {
+                text: ">";
+                x: 0;
+                y: -1px;
+                width: parent.width - 3px;
+                height: parent.height;
+                font-family: Theme.font-ui;
+                font-size: 11px;
+                font-weight: 800;
+                color: Theme.on-signal;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: "SOLVERA";
+            font-family: Theme.font-ui;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 1.8px;
+            color: Theme.cmd-text;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            width: 1px;
+            height: 12px;
+            background: Theme.cmd-rule;
+        }
+
+        Text {
+            text: root.title;
+            font-family: Theme.font-text;
+            font-size: 10px;
+            color: Theme.cmd-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 1px;
+            background: transparent;
+        }
+    }
+
+    // 右侧窗口控制。关闭键在悬停时才变红，平时保持深色命令栏的克制感。
+    HorizontalLayout {
+        x: parent.width - 132px;
+        y: 0;
+        width: 132px;
+        height: parent.height;
+
+        WindowButton {
+            icon: @image-url("../res/window-minimize.svg");
+            label: "最小化";
+            clicked => { root.minimize(); }
+        }
+
+        WindowButton {
+            icon: root.maximized
+                ? @image-url("../res/window-restore.svg")
+                : @image-url("../res/window-maximize.svg");
+            label: root.maximized ? "还原" : "最大化";
+            clicked => { root.toggle-maximize(); }
+        }
+
+        WindowButton {
+            icon: @image-url("../res/window-close.svg");
+            label: "关闭";
+            danger: true;
+            clicked => { root.close(); }
+        }
+    }
+}

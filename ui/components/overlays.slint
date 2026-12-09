@@ -909,7 +909,8 @@ export component NoticeBar inherits Rectangle {
 
     in property <length> host-width: 0px;
     x: root.open ? root.host-width - self.width - 24px : root.host-width - 8px;
-    y: 88px;
+    // 标题栏 34px + 三色条 3px + 命令栏 68px + 17px 间距。
+    y: 122px;
     width: 540px;
     height: bar.preferred-height;
     background: Theme.panel;

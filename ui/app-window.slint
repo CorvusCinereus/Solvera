@@ -7,6 +7,7 @@ export { Theme } from "theme.slint";
 export { AppState } from "state.slint";
 import { GroundGrid, TriStrip } from "components/surfaces.slint";
 import { CommandBar } from "components/command-bar.slint";
+import { TitleBar } from "components/title-bar.slint";
 import {
     AccountDialog,
     AccountManageDialog,
@@ -34,6 +35,10 @@ export component AppWindow inherits Window {
     default-font-family: Theme.font-ui;
     background: Theme.paper;
     icon: @image-url("res/icon.png");
+    // 去掉系统默认边框，标题栏与窗口按钮全部由 title-bar.slint 绘制。
+    // resize-border-width 保留无边框窗口四周的拖拽缩放热区。
+    no-frame: true;
+    resize-border-width: 6px;
 
     Rectangle {
         x: 0;
@@ -42,37 +47,47 @@ export component AppWindow inherits Window {
         height: 100%;
         background: Theme.paper;
 
-        // 模态层打开时，背景不再接收键盘焦点；遮罩同时挡住指针。
-        FocusScope {
-            focus-on-click: false;
-            enabled: !AppState.modal-open;
-            width: 100%;
-            height: 100%;
+        VerticalLayout {
+            TitleBar {
+                title: root.title;
+                maximized: root.maximized;
+                minimize => { root.minimized = true; }
+                toggle-maximize => { root.maximized = !root.maximized; }
+                close => { root.close(); }
+            }
 
-            VerticalLayout {
-                TriStrip {
-                    height: 3px;
-                }
+            // 模态层打开时，背景不再接收键盘焦点；遮罩同时挡住指针。
+            FocusScope {
+                focus-on-click: false;
+                enabled: !AppState.modal-open;
+                width: 100%;
+                vertical-stretch: 1;
 
-                CommandBar { }
-
-                Rectangle {
-                    vertical-stretch: 1;
-                    width: 100%;
-                    background: Theme.paper;
-
-                    GroundGrid {
-                        width: parent.width;
-                        height: parent.height;
+                VerticalLayout {
+                    TriStrip {
+                        height: 3px;
                     }
 
-                    if AppState.page == 0: OverviewPage { }
-                    if AppState.page == 1: DeployPage { }
-                    if AppState.page == 2: AccountsPage { }
-                    if AppState.page == 3: PersonasPage { }
-                    if AppState.page == 4: ImagePage { }
-                    if AppState.page == 5: VoicePage { }
-                    if AppState.page == 6: ConfigPage { }
+                    CommandBar { }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        width: 100%;
+                        background: Theme.paper;
+
+                        GroundGrid {
+                            width: parent.width;
+                            height: parent.height;
+                        }
+
+                        if AppState.page == 0: OverviewPage { }
+                        if AppState.page == 1: DeployPage { }
+                        if AppState.page == 2: AccountsPage { }
+                        if AppState.page == 3: PersonasPage { }
+                        if AppState.page == 4: ImagePage { }
+                        if AppState.page == 5: VoicePage { }
+                        if AppState.page == 6: ConfigPage { }
+                    }
                 }
             }
         }
