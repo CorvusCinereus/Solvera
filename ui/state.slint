@@ -59,7 +59,7 @@ export global AppState {
 
     // ── 服务器与运行状态 ────────────────────────────────────────
     in-out property <bool> deployed: false;
-    // 服务器默认位于可执行文件同级的 agent-server 子目录；用户可在部署页修改。
+    // 服务器默认位于可执行文件同级的 agent_server 子目录；用户可在部署页修改。
     in-out property <string> server-dir: "";
     in-out property <string> server-dir-default: "";
     in-out property <bool> server-dir-present: false;
@@ -78,7 +78,7 @@ export global AppState {
     in-out property <string> last-check: "";
 
     // ── 部署表单与进度 ──────────────────────────────────────────
-    // 服务器目录默认为 <可执行文件目录>/agent-server，可在部署页更改。
+    // 服务器目录默认为 <可执行文件目录>/agent_server，可在部署页更改。
     // 环境由服务器目录根目录随附的 uv 创建（Windows 可能为 uv.exe），不需要用户提供 Python。
     in-out property <bool> deploy-uv-present: false;
     in-out property <string> deploy-uv-detail: "";

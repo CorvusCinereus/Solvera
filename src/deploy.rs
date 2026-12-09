@@ -974,7 +974,7 @@ impl DeployService {
             return Err(format!("服务器目录不存在：{}", util::to_utf8(&root)));
         }
         if !root.join("solvera.py").is_file() {
-            return Err("服务器目录缺少 solvera.py，请改选正确的 agent-server 目录。".to_string());
+            return Err("服务器目录缺少 solvera.py，请改选正确的 agent_server 目录。".to_string());
         }
         if !util::is_executable_file(&self.uv_path()) {
             return Err(format!(

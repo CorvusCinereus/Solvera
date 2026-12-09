@@ -311,11 +311,19 @@ impl Backend {
     pub fn new(ui: &AppWindow) -> Arc<Self> {
         let default_server_dir = util::default_server_directory();
         let settings_store = SettingsStore::new();
-        let settings = settings_store.load();
+        let mut settings = settings_store.load();
+        let stored_server_dir = settings.server_dir.clone();
         let ui_sink = Arc::new(UiSink::new(ui.as_weak()));
         ui_sink.bind(ui);
         let process = Arc::new(ProcessRunner::new());
-        let directory = util::chosen_server_directory(&settings.server_dir, &default_server_dir);
+        let directory =
+            util::migrate_default_server_directory(&settings.server_dir, &default_server_dir);
+        if directory == default_server_dir {
+            settings.server_dir.clear();
+        }
+        if settings.server_dir != stored_server_dir {
+            let _ = settings_store.save(&settings);
+        }
         let cli = Arc::new(SolveraCli::new(directory.clone(), process.clone()));
         let server = Arc::new(ServerService::new(
             cli.clone(),
@@ -635,7 +643,7 @@ impl Backend {
 
     fn current_server_dir(&self, ui: &AppWindow) -> PathBuf {
         let state = ui.global::<AppState>();
-        util::chosen_server_directory(
+        util::migrate_default_server_directory(
             &state.get_server_dir().to_string(),
             &self.default_server_dir,
         )
@@ -659,7 +667,16 @@ impl Backend {
             .settings
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        settings.server_dir = state.get_server_dir().to_string();
+        let resolved = util::migrate_default_server_directory(
+            &state.get_server_dir().to_string(),
+            &self.default_server_dir,
+        );
+        // 默认目录不入库，换机器或移动可执行文件后仍按新位置查找。
+        settings.server_dir = if resolved == self.default_server_dir {
+            String::new()
+        } else {
+            util::to_utf8(&resolved)
+        };
         settings.host = state.get_deploy_host().to_string();
         settings.port = state.get_deploy_port().to_string();
         settings.install_memory = state.get_deploy_install_memory();
@@ -687,7 +704,7 @@ impl Backend {
             .unwrap_or_else(|error| error.into_inner())
             .clone();
         let directory =
-            util::chosen_server_directory(&settings.server_dir, &self.default_server_dir);
+            util::migrate_default_server_directory(&settings.server_dir, &self.default_server_dir);
         let state = ui.global::<AppState>();
         state.set_server_dir(SharedString::from(util::to_utf8(&directory)));
         state.set_server_dir_present(util::has_solvera_py(&directory));
@@ -1133,7 +1150,7 @@ impl Backend {
             self.show_notice(
                 "warn",
                 "无法创建账号",
-                "尚未部署 agent-server；请先在部署页完成部署。",
+                "尚未部署 agent_server；请先在部署页完成部署。",
             );
             return;
         }
@@ -1230,7 +1247,7 @@ impl Backend {
             self.show_notice(
                 "warn",
                 "无法签发令牌",
-                "尚未部署 agent-server；请先在部署页完成部署。",
+                "尚未部署 agent_server；请先在部署页完成部署。",
             );
             return;
         }
@@ -1435,7 +1452,7 @@ impl Backend {
         }
         if !self.cli.ready() {
             state.set_persona_form_error(SharedString::from(
-                "尚未部署 agent-server；请先在部署页完成部署。",
+                "尚未部署 agent_server；请先在部署页完成部署。",
             ));
             return;
         }
@@ -1557,7 +1574,7 @@ impl Backend {
             return;
         }
         if !self.cli.ready() {
-            self.show_notice("warn", "无法保存图像配置", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法保存图像配置", "尚未部署 agent_server。");
             return;
         }
         state.set_image_busy(true);
@@ -1604,7 +1621,7 @@ impl Backend {
             return;
         }
         if !self.cli.ready() {
-            self.show_notice("warn", "无法关闭图像", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法关闭图像", "尚未部署 agent_server。");
             return;
         }
         state.set_image_busy(true);
@@ -1661,7 +1678,7 @@ impl Backend {
         if !self.cli.ready() {
             state.set_model_terminal_state(SharedString::from("error"));
             state.set_model_terminal_output(SharedString::from(format!(
-                "{command_line}\n\n[错误] 尚未部署 agent-server；请先在部署页创建 .venv。"
+                "{command_line}\n\n[错误] 尚未部署 agent_server；请先在部署页创建 .venv。"
             )));
             return;
         }
@@ -1887,7 +1904,7 @@ impl Backend {
             return;
         }
         if !self.cli.ready() {
-            self.show_notice("warn", "无法保存语音配置", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法保存语音配置", "尚未部署 agent_server。");
             return;
         }
         state.set_voice_busy(true);
@@ -1937,7 +1954,7 @@ impl Backend {
             return;
         }
         if !self.cli.ready() {
-            self.show_notice("warn", "无法关闭语音", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法关闭语音", "尚未部署 agent_server。");
             return;
         }
         ui.global::<AppState>().set_voice_busy(true);
@@ -1970,7 +1987,7 @@ impl Backend {
         }
         if !self.cli.ready() {
             state.set_voice_form_reference(state.get_voice().reference_enabled);
-            self.show_notice("warn", "无法修改参考声音", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法修改参考声音", "尚未部署 agent_server。");
             return;
         }
         state.set_voice_busy(true);
@@ -2099,7 +2116,7 @@ impl Backend {
         self.detect_server_directory(&ui);
         let state = ui.global::<AppState>();
         if !state.get_server_dir_present() {
-            let text = "服务器目录缺少 solvera.py，请改选正确的 agent-server 目录。";
+            let text = "服务器目录缺少 solvera.py，请改选正确的 agent_server 目录。";
             state.set_deploy_error(SharedString::from(text));
             self.show_notice("error", "无法开始部署", text);
             return;
@@ -2146,7 +2163,7 @@ impl Backend {
             self.show_notice(
                 "warn",
                 "缺少服务器",
-                "未在所选目录找到 solvera.py，请改选正确的 agent-server 目录。",
+                "未在所选目录找到 solvera.py，请改选正确的 agent_server 目录。",
             );
         } else if !state.get_deploy_uv_present() {
             self.show_notice(
@@ -2408,7 +2425,7 @@ impl Backend {
             return;
         }
         if !self.cli.ready() {
-            self.show_notice("warn", "无法保存配置", "尚未部署 agent-server。");
+            self.show_notice("warn", "无法保存配置", "尚未部署 agent_server。");
             return;
         }
 

@@ -3,7 +3,7 @@
 基于 [Slint](https://slint.dev) 的 Solvera Python Agent Server 桌面管理界面。
 界面位于 `ui/`，后端由 Rust 实现于 `src/`。
 
-服务器默认位于可执行文件同级的 `agent-server/` 子目录，可在部署页更改。工具不下载
+服务器默认位于可执行文件同级的 `agent_server/` 子目录，可在部署页更改。工具不下载
 服务器源码；部署只用该目录根目录下的 `uv` 创建 `.venv`、安装依赖、写入 `.env` 并
 启动服务。模型下载集中在一个 TUI 风格的「模型终端」里，也可以随发布包预置权重。
 
@@ -28,7 +28,7 @@
 
 - Rust 1.85+（edition 2024）
 - Slint 1.19（由 Cargo 获取）
-- 运行后端需要可执行文件旁的 `agent-server/`（含 `solvera.py`、`uv`、
+- 运行后端需要可执行文件旁的 `agent_server/`（含 `solvera.py`、`uv`、
   `requirements*.txt` 和 `.env.example`；Windows 为 `uv.exe`）
 - 文件与目录选择使用 `rfd`；Linux 优先走 XDG 桌面门户，门户不可用时回退 `zenity`
 
@@ -42,14 +42,14 @@ cargo run
 ```text
 target/debug/
   solvera-server-tool
-  agent-server/          # 随包预置；部署页可改选其它目录
+  agent_server/          # 随包预置；部署页可改选其它目录
     solvera.py
     uv                   # Windows 为 uv.exe
     requirements*.txt
     .env.example
 ```
 
-部署页默认指向可执行文件旁的 `agent-server/`。部署会在该目录内创建或复用
+部署页默认指向可执行文件旁的 `agent_server/`。部署会在该目录内创建或复用
 `.venv/`，写入 `.env` 和 `.solvera-console.json`；部署本身不会改动源码、`data/`
 或模型权重。模型下载是独立操作，只会写入模型目录。
 
@@ -58,7 +58,7 @@ target/debug/
 | 模块 | 界面提供 |
 | --- | --- |
 | 总览 | 服务在线状态、端口/版本/运行时长/数据目录、部署管线、账号与模型读数、最近记录、运行日志抽屉 |
-| 部署 | 使用预置的 `agent-server/`；随包 `uv` 检测；用 `uv venv .venv --python 3.12` 创建环境；按勾选安装记忆/图像/语音依赖；模型接口；初始账号；自动部署、取消、验证；逐步状态与实时日志 |
+| 部署 | 使用预置的 `agent_server/`；随包 `uv` 检测；用 `uv venv .venv --python 3.12` 创建环境；按勾选安装记忆/图像/语音依赖；模型接口；初始账号；自动部署、取消、验证；逐步状态与实时日志 |
 | 账号 | 账号列表、创建账号、管理账号、为已有账号签发新令牌、会话内以密码格式显示并复制令牌 |
 | 角色 | 按账号查看角色、创建角色、从 UTF-8 文件读取设定、复制角色 ID |
 | 图像 | FLUX / MOCK / 关闭；CPU/CUDA；BF16/FP16/FP32；CPU+FP16 校验；显示 FLUX 权重状态 |
@@ -123,7 +123,7 @@ FLUX 完整权重约十几 GB，语音模型约数 GB。下载任务在后台运
   `settings.json` 写成 `0600`。
 - **进程**：子进程单独成组；停止顺序是 `SIGINT` → 等待 10 秒 → `SIGTERM` → 强杀。
   只停止本程序启动的 `serve`，外部启动的服务只读健康状态。
-- **写入范围**：部署只在 `agent-server/` 内创建或更新 `.venv/`、`.env`、
+- **写入范围**：部署只在 `agent_server/` 内创建或更新 `.venv/`、`.env`、
   `.solvera-console.json`；不删除源码、`data/` 或模型权重。
 - **设置路径**：Linux `$XDG_CONFIG_HOME/solvera-console/`（默认
   `~/.config/solvera-console/`）；Windows `%APPDATA%\SolveraConsole\`；

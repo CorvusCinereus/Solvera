@@ -148,16 +148,45 @@ pub fn writable_directory(path: &Path) -> bool {
     }
 }
 
+/// 可执行文件所在目录。服务器目录始终从这里查找，不依赖编译期路径。
+pub fn executable_directory() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|value| value.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+}
+
+/// 可执行文件旁的 `agent_server/`（兼容旧的 `agent-server/` 命名）。
 pub fn default_server_directory() -> PathBuf {
-    let executable = std::env::current_exe().ok();
-    let directory = match executable {
-        Some(value) => value
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
-        None => std::env::current_dir().unwrap_or_default(),
-    };
-    lexical_normalize(&directory.join("agent-server"))
+    let directory = executable_directory();
+    for name in ["agent_server", "agent-server"] {
+        let candidate = lexical_normalize(&directory.join(name));
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+    lexical_normalize(&directory.join("agent_server"))
+}
+
+/// 已保存的目录若只是之前运行时的默认目录，就不再沿用，改为当前的默认目录。
+pub fn migrate_default_server_directory(selected: &str, fallback: &Path) -> PathBuf {
+    let selected = selected.trim();
+    if selected.is_empty() {
+        return fallback.to_path_buf();
+    }
+    let resolved = chosen_server_directory(selected, fallback);
+    if resolved == fallback {
+        return fallback.to_path_buf();
+    }
+    let named_like_default = resolved
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| name == "agent_server" || name == "agent-server")
+        .unwrap_or(false);
+    if named_like_default && !resolved.is_dir() {
+        return fallback.to_path_buf();
+    }
+    resolved
 }
 
 pub fn chosen_server_directory(selected: &str, fallback: &Path) -> PathBuf {

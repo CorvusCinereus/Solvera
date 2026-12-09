@@ -65,8 +65,8 @@ export component PreviewWindow inherits AppWindow {
 
         AppState.server-running = true;
         AppState.deployed = true;
-        AppState.server-dir = "/opt/Solvera-server-tool/agent-server";
-        AppState.server-dir-default = "/opt/Solvera-server-tool/agent-server";
+        AppState.server-dir = "/opt/Solvera-server-tool/agent_server";
+        AppState.server-dir-default = "/opt/Solvera-server-tool/agent_server";
         AppState.server-dir-present = true;
         AppState.deploy-version = "v0.6.0";
         AppState.server-version = "v0.6.0";
@@ -75,7 +75,7 @@ export component PreviewWindow inherits AppWindow {
         AppState.server-port = "8000";
         AppState.server-uptime = "03:42:18";
         AppState.server-health = "ok";
-        AppState.data-dir = "/opt/Solvera-server-tool/agent-server/data";
+        AppState.data-dir = "/opt/Solvera-server-tool/agent_server/data";
         AppState.model-provider = "openai";
         AppState.model-terminal-title = "FLUX 权重下载";
         AppState.model-terminal-state = "running";
@@ -83,7 +83,7 @@ export component PreviewWindow inherits AppWindow {
         AppState.model-terminal-output = "$ python solvera.py download-image-model\n\nFetching 10 files:  30%|███       | 3/10 [00:02<00:06,  1.11it/s]\nReconstructing (incomplete total...):  40%|███▉      | 10.9MB / 27.6MB\nDownloading bytes: ███▉      | 10.9MB\n下载仍在进行中……";
 
         AppState.deploy-uv-present = true;
-        AppState.deploy-uv-detail = "/opt/Solvera-server-tool/agent-server/uv";
+        AppState.deploy-uv-detail = "/opt/Solvera-server-tool/agent_server/uv";
         AppState.deploy-model-provider = "openai";
         AppState.deploy-llm-base-url = "https://api.deepseek.com";
         AppState.deploy-llm-model = "deepseek-v4-pro";
@@ -164,13 +164,13 @@ export component PreviewWindow inherits AppWindow {
         AppState.image.device = "cpu";
         AppState.image.dtype = "bf16";
         AppState.image.timeout = "1800";
-        AppState.image.model-path = "/opt/Solvera-server-tool/agent-server/.cache/flux";
-        AppState.image.python = "/opt/Solvera-server-tool/agent-server/.venv/bin/python";
+        AppState.image.model-path = "/opt/Solvera-server-tool/agent_server/.cache/flux";
+        AppState.image.python = "/opt/Solvera-server-tool/agent_server/.venv/bin/python";
         AppState.image-form-provider = "flux";
         AppState.image-form-device = "cpu";
         AppState.image-form-dtype = "bf16";
         AppState.image-model.state = "ready";
-        AppState.image-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/flux";
+        AppState.image-model.destination = "/opt/Solvera-server-tool/agent_server/.cache/flux";
         AppState.image-model.detail = "4 个 safetensors 文件 │ 12.4 GB";
 
         AppState.voice.provider = "local";
@@ -178,20 +178,20 @@ export component PreviewWindow inherits AppWindow {
         AppState.voice.tts-device = "cpu";
         AppState.voice.reference-enabled = true;
         AppState.voice.timeout = "300";
-        AppState.voice.python = "/opt/Solvera-server-tool/agent-server/.venv/bin/python";
+        AppState.voice.python = "/opt/Solvera-server-tool/agent_server/.venv/bin/python";
         AppState.voice-form-provider = "local";
         AppState.voice-form-asr-device = "cpu";
         AppState.voice-form-tts-device = "cpu";
         AppState.voice-form-reference = true;
         AppState.asr-model.state = "ready";
-        AppState.asr-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/voice-models/faster-whisper-large-v3-turbo-ct2";
+        AppState.asr-model.destination = "/opt/Solvera-server-tool/agent_server/.cache/voice-models/faster-whisper-large-v3-turbo-ct2";
         AppState.asr-model.detail = "CT2 │ 1.6 GB";
         AppState.tts-model.state = "ready";
-        AppState.tts-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/voice-models/OmniVoice";
+        AppState.tts-model.destination = "/opt/Solvera-server-tool/agent_server/.cache/voice-models/OmniVoice";
         AppState.tts-model.detail = "OmniVoice │ 2.8 GB";
 
         AppState.memory-model.state = "ready";
-        AppState.memory-model.destination = "/opt/Solvera-server-tool/agent-server/.cache/memory-embeddings";
+        AppState.memory-model.destination = "/opt/Solvera-server-tool/agent_server/.cache/memory-embeddings";
         AppState.memory-model.detail = "BAAI/bge-small-zh-v1.5";
 
         AppState.config-form-provider = "openai";
@@ -199,7 +199,7 @@ export component PreviewWindow inherits AppWindow {
         AppState.config-form-model = "deepseek-v4-pro";
         AppState.config-form-host = "127.0.0.1";
         AppState.config-form-port = "8000";
-        AppState.config-form-data-dir = "/opt/Solvera-server-tool/agent-server/data";
+        AppState.config-form-data-dir = "/opt/Solvera-server-tool/agent_server/data";
         AppState.config-checked = true;
         AppState.last-check = "2026.12.05 12:04 │ solvera.py check";
         AppState.config-rows = [
@@ -211,7 +211,7 @@ export component PreviewWindow inherits AppWindow {
             { label: "SERVER_PORT", value: "8000", alert: false },
             {
                 label: "AGENT_DATA_DIR",
-                value: "/opt/Solvera-server-tool/agent-server/data",
+                value: "/opt/Solvera-server-tool/agent_server/data",
                 alert: false
             },
             { label: "IMAGE_PROVIDER", value: "flux", alert: false },
@@ -234,7 +234,7 @@ export component PreviewWindow inherits AppWindow {
                 en: "SOURCE",
                 zh: "源码",
                 state: "ready",
-                detail: "/opt/Solvera-server-tool/agent-server │ v0.6.0"
+                detail: "/opt/Solvera-server-tool/agent_server │ v0.6.0"
             },
             {
                 key: "runtime",
@@ -284,7 +284,7 @@ export component PreviewWindow inherits AppWindow {
             {
                 time: "11:32:08",
                 tag: "OK",
-                text: "FLUX 权重检查通过（随 agent-server 预置）"
+                text: "FLUX 权重检查通过（随 agent_server 预置）"
             },
             { time: "10:20:44", tag: "OK", text: "BGE 记忆门控权重已就绪" },
             { time: "09:15:02", tag: "INFO", text: "部署验证通过：uv / .venv" },

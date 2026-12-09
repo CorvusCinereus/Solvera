@@ -1,4 +1,4 @@
-// 部署与运行：预置的 agent-server、运行环境、组件、模型接口、部署进度与日志。
+// 部署与运行：预置的 agent_server、运行环境、组件、模型接口、部署进度与日志。
 import { Theme } from "../theme.slint";
 import { StatusKind } from "../types.slint";
 import { AppState } from "../state.slint";
@@ -45,7 +45,7 @@ export component DeployPage inherits PageScroll {
     PageHead {
         eyebrow: "DEPLOY";
         title: "部署与运行";
-        lede: "使用预置的 agent-server（默认在可执行文件旁），由随包的 uv 创建 .venv、安装依赖并写入可运行的 .env。";
+        lede: "使用预置的 agent_server（默认在可执行文件旁），由随包的 uv 创建 .venv、安装依赖并写入可运行的 .env。";
         count: AppState.deployed ? "已部署 " + AppState.deploy-version : "未部署";
 
         EfButton {
@@ -70,12 +70,12 @@ export component DeployPage inherits PageScroll {
     }
 
     if AppState.server-dir != "" && !AppState.server-dir-present: EfNotice {
-        text: "未在 \{AppState.server-dir} 找到 solvera.py。请把 agent-server 放到该目录，或在下方改为已有的 agent-server 目录。";
+        text: "未在 \{AppState.server-dir} 找到 solvera.py。请把 agent_server 放到该目录，或在下方改为已有的 agent_server 目录。";
         flag: "缺少服务器";
     }
 
     if AppState.server-dir-present && !AppState.deploy-uv-present: EfNotice {
-        text: "未在服务器目录找到 uv（Windows 为 uv.exe）。部署需要 agent-server 根目录随附的 uv 可执行文件。";
+        text: "未在服务器目录找到 uv（Windows 为 uv.exe）。部署需要 agent_server 根目录随附的 uv 可执行文件。";
         flag: "缺少 uv";
     }
 
@@ -99,13 +99,13 @@ export component DeployPage inherits PageScroll {
 
                     EfTextField {
                         horizontal-stretch: 1;
-                        placeholder: "agent-server 目录";
-                        hint: "默认 " + AppState.server-dir-default + "；可改为其它 agent-server 目录，部署前会检查 solvera.py 与 uv。";
+                        placeholder: "agent_server 目录";
+                        hint: "默认 " + AppState.server-dir-default + "；可改为其它 agent_server 目录，部署前会检查 solvera.py 与 uv。";
                         browsable: true;
                         text <=> AppState.server-dir;
                         accepted => { AppState.deploy-check-server(); }
                         browse-clicked => {
-                            picked-dir = AppState.pick-directory("选择 agent-server 目录");
+                            picked-dir = AppState.pick-directory("选择 agent_server 目录");
                             if picked-dir != "" {
                                 AppState.server-dir = picked-dir;
                                 AppState.deploy-check-server();

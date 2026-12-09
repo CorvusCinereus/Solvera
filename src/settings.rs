@@ -221,7 +221,7 @@ mod tests {
             path: dir.join("settings.json"),
         };
         let mut settings = AppSettings::default();
-        settings.server_dir = "/tmp/agent-server".to_string();
+        settings.server_dir = "/tmp/agent_server".to_string();
         settings.page = 4;
         settings.dark = true;
         store.save(&settings).unwrap();
